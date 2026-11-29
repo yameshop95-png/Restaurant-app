@@ -2,7 +2,7 @@
 
 > File này do **James** (trợ lý của Paul trên Muse) duy trì trong repo để **Claude** nắm được
 > những gì James đã làm, quyết định nào đã chốt, và việc gì còn mở — tránh làm trùng hoặc mâu thuẫn nhau.
-> Cập nhật lần cuối: 28/11/2026 (sau PR #95).
+> Cập nhật lần cuối: 29/11/2026 (sau PR #96 + #98).
 > Quy ước chung: kiểm tra main mới nhất trước khi làm (hai bên làm song song);
 > thay đổi của James đi qua PR nháp (build + test đạt), **báo Paul trước; Paul OK mới merge** — Paul đã
 > chốt lại quy ước này tối 21/11 (câu "tự merge luôn" cùng tối đã được anh rút lại, đừng dùng).
@@ -45,6 +45,8 @@
 | #92 | **Hết văng về màn hình chính khi mở trang tải lười sau cập nhật** (Paul báo bấm Báo cáo bị văng, bấm lại mới vào được — cơ chế: chunk cũ 404 → vite:preloadError → main.jsx reload → mất tab): `src/lib/resumeTab.js` nhớ tab đang xem trong sessionStorage, App khởi tạo activeTab từ đó + lưu mỗi lần chuyển tab; thêm `src/components/PageErrorBoundary.jsx` bọc khu vực trang (app trước đây không có khung đỡ lỗi nào); main.jsx chống vòng lặp tải lại 30 giây; test mới `test:resumetab` | `75330a4` |
 | #94 | **Nhập hàng theo đơn vị mua + quy đổi** (Paul, 28/11: mua thùng/gói/chai nhưng app bắt nhập kg/g → giá vốn nấm mèo thành $17,24/g, mẻ Bánh cuốn bị tính ~$233/phần): nguyên liệu thêm `buyUnit`/`buySize` (đặt ở mục Kho), form Nhập hàng có chế độ "Theo {đơn vị mua}" (số lượng + giá 1 đơn vị, tổng tự suy hai chiều), lưu `qty` theo đơn vị dùng qua `buyToBase` (lib/inventory) + snapshot `buy` để hiện lịch sử; dữ liệu live đã sửa theo số Paul xác nhận (nấm mèo 1→1000 g, 3→3000 g; nước mắm tổng 7,8→23,4) — sau sửa mẻ trên = $45,65 ≈ $3,04/phần; test mới `test:buyunit` | `4a89ee3` |
 | #95 | **Quy cách mua chi tiết như trên bao bì** (nâng cấp #94 theo ý Paul): form nguyên liệu khai `buyPacks × buyPackSize (buyPackMeasure)` — VD 1 thùng = 12 gói × 500 g — `buyBreakdown` trong lib/inventory tự nhân ra `buySize` (6 kg), `buyUnitOf` đọc qua nó; kiểu cũ chỉ-buySize vẫn chạy (dự phòng); form nhập hàng hiện quy cách đầy đủ + giá theo 100 g / 4 số lẻ cho đơn vị nhỏ; dữ liệu thật đã đặt quy cách cho 5 nguyên liệu (bột gạo, nấm mèo, bột ngọt, hạt nêm, nước mắm); test buyunit 23 kiểm | `4f9ec43` |
+| #96 | **Lãi lỗ theo dòng tiền làm số chính** (Paul chốt mô hình dòng tiền 28/11 — nhập hàng tổng chi phí, bán thu vô trừ ra; công thức/mẻ chỉ tham khảo): thẻ đầu tab Kho → Lãi lỗ đổi thành "Lãi theo dòng tiền (bán thu vô − tiền ra)" dùng `cashNet` có sẵn của `profitReport` (lưới Doanh thu / Tiền mua hàng / Chi phí khác), thẻ giá vốn công thức xuống dưới ghi rõ tham khảo + khối cảnh báo đi theo nó; KHÔNG đổi logic tính; test mới `test:cashview` (9) | `868349e` |
+| #98 | **Bỏ bắt buộc SĐT + ngày/giờ ở form Tạo đơn** (Paul, 29/11): `validate` nới — SĐT để trống OK (có nhập vẫn phải đủ 8 số), bỏ hẳn lỗi bắt buộc ngày/giờ cả đơn giao + đến lấy; `submit` chỉ tạo `deliverAt` khi có cả ngày và giờ, chưa chốt thì `null`; bỏ dấu * ở SĐT/Ngày/Giờ (Tên, Địa chỉ, món vẫn bắt buộc). App đã có sẵn xử lý đơn thiếu giờ: chip "Thiếu giờ giao", loại khỏi lộ trình/mẻ, in bill bỏ dòng giờ, `saleDate` lấy ngày tạo thay thế. PR #97 là bản gốc — đã đóng vì xung đột 1 file package.json với #96; #98 là bản thay thế nội dung y hệt dựng từ main mới (package.json gồm cả `test:cashview` + `test:orderform`); test mới `test:orderform` (14) | `223b44a` |
 
 ## 2. PR đã đóng KHÔNG merge
 
