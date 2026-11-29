@@ -56,16 +56,16 @@ const initialQty = (order, menu) =>
     })
   );
 
-// Đơn giao hàng: bắt buộc tên, SĐT, địa chỉ, ngày giờ giao. Đơn đến lấy: bắt buộc tên, ngày giờ đến lấy.
-function validate(form, items, isDelivery, subtotal) {
-  const when = isDelivery ? 'giao' : 'đến lấy';
+// Đơn giao hàng: bắt buộc tên, địa chỉ, món. Đơn đến lấy: bắt buộc tên, món.
+// SĐT và ngày/giờ không bắt buộc (Paul, 29/11/2026): khách chưa cho SĐT hoặc chưa
+// chốt giờ vẫn tạo đơn được, bổ sung sau bằng Sửa đơn — đơn giao thiếu giờ hiện
+// chip "Thiếu giờ giao" ở danh sách đơn. SĐT có nhập thì vẫn phải đủ 8 chữ số.
+export function validate(form, items, isDelivery, subtotal) {
   const errors = {};
   const phoneDigits = form.phone.replace(/\D/g, '').length;
   if (!form.name.trim()) errors.name = 'Nhập tên khách hàng';
-  if (isDelivery ? phoneDigits < 8 : phoneDigits > 0 && phoneDigits < 8) errors.phone = 'Số điện thoại chưa đúng';
+  if (phoneDigits > 0 && phoneDigits < 8) errors.phone = 'Số điện thoại chưa đúng';
   if (isDelivery && !form.address.trim()) errors.address = 'Nhập địa chỉ';
-  if (!form.date) errors.date = `Chọn ngày ${when}`;
-  if (!form.time) errors.time = `Chọn giờ ${when}`;
   if (!items.length) errors.items = 'Chọn ít nhất 1 món';
   const fee = parseMoney(form.shippingFee);
   const discount = parseMoney(form.discount);
@@ -195,11 +195,14 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
       return;
     }
     const round = (n) => Math.round(n * 100) / 100;
+    // Chưa chốt ngày/giờ thì đơn chưa có giờ giao (deliverAt null) — app đã có
+    // sẵn các chỗ xử lý đơn thiếu giờ: chip "Thiếu giờ giao", trừ khỏi lộ trình.
+    const deliverAt = form.date && form.time ? new Date(`${form.date}T${form.time}`).toISOString() : null;
     // Đơn mới: cùng khách đã có đơn (chưa huỷ) cùng ngày → hỏi lại, tránh 2 người nhập cùng 1 đơn
     if (!order) {
       const draft = {
         customer: { name: form.name.trim(), phone: form.phone.trim() },
-        deliverAt: new Date(`${form.date}T${form.time}`).toISOString(),
+        deliverAt,
         items,
       };
       const dup = findDuplicate(draft, orders);
@@ -219,7 +222,7 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
         phone: form.phone.trim(),
         address: isDelivery ? form.address.trim() : '',
       },
-      deliverAt: new Date(`${form.date}T${form.time}`).toISOString(),
+      deliverAt,
       // Số bàn chỉ còn ở đơn tại quán của bản cũ: giữ nguyên khi sửa
       table: isDelivery ? '' : form.table.trim(),
       note: form.note,
@@ -287,7 +290,7 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
             </div>
           </Field>
 
-          <Field label="Số điện thoại" error={errors.phone} required={isDelivery}>
+          <Field label="Số điện thoại" error={errors.phone} required={false}>
             <input
               type="tel"
               inputMode="tel"
@@ -304,10 +307,10 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label={typeInfo.dateLabel} error={errors.date}>
+            <Field label={typeInfo.dateLabel} error={errors.date} required={false}>
               <input type="date" value={form.date} onChange={set('date')} className={inputClass(errors.date)} />
             </Field>
-            <Field label={typeInfo.timeLabel} error={errors.time}>
+            <Field label={typeInfo.timeLabel} error={errors.time} required={false}>
               <input type="time" value={form.time} onChange={set('time')} className={inputClass(errors.time)} />
             </Field>
           </div>
