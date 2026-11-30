@@ -7,7 +7,7 @@ import { DEFAULT_ZONES } from '../lib/shippingZones';
 // Tuỳ chọn riêng từng máy (âm báo, ứng dụng bản đồ, lần sao lưu gần nhất) lưu trong localStorage của máy đó.
 const STORAGE_KEY = 'restaurant-app.settings';
 
-export const SHOP_KEYS = ['shopName', 'shopPhone', 'shopAddress', 'logo', 'shippingZones', 'webOrdering', 'weatherLog'];
+export const SHOP_KEYS = ['shopName', 'shopPhone', 'shopAddress', 'logo', 'shippingZones', 'webOrdering', 'weatherLog', 'prepPrintMarks'];
 
 const SHOP_DEFAULTS = {
   shopName: '',
@@ -17,6 +17,7 @@ const SHOP_DEFAULTS = {
   shippingZones: null, // null: dùng DEFAULT_ZONES trong lib/shippingZones
   webOrdering: null, // website đặt món: { enabled, leadMinutes }; null = đang nhận đơn, đặt trước 30 phút
   weatherLog: null, // thời tiết từng tuần do chủ quán chọn { '2026-11-16': 'hot' | 'mild' | 'cold' | 'rain' }, cho ô Dự báo
+  prepPrintMarks: null, // mốc đã in phiếu làm hàng theo tuần { '2026-11-30': { items: { tên món: số phần }, printedAt } }, cho mục "Danh sách thêm"
 };
 
 const DEVICE_DEFAULTS = {

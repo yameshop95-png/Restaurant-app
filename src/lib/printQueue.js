@@ -2,7 +2,6 @@
 import { supabase } from './supabase';
 import { billBase64 } from './escpos';
 import { billImageBase64, canvasBase64, drawPrepSheet } from './escposImage';
-import { timeOf } from './prep';
 
 // In dạng hình ảnh (có đủ dấu tiếng Việt); nếu trình duyệt không vẽ được thì in chữ không dấu
 function payloadFor(order, shopName) {
@@ -35,9 +34,9 @@ export async function sendManyToShopPrinter(orders, shopName, onProgress) {
   return sent;
 }
 
-// In phiếu làm hàng của một ngày ra máy in ở quán
+// In phiếu làm hàng của một tuần bán ra máy in ở quán
 export async function sendPrepSheet(sheet, label, shopName) {
-  const payload = canvasBase64(drawPrepSheet(sheet, label, shopName, timeOf));
+  const payload = canvasBase64(drawPrepSheet(sheet, label, shopName));
   const { error } = await supabase.from('print_jobs').insert({ payload, note: `Phiếu làm hàng ${label}` });
   if (error) throw error;
 }
