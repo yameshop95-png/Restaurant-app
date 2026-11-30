@@ -1,5 +1,6 @@
 import { CATEGORIES } from '../data/dishes';
 import { Deco, DishCard, SectionTitle, useSite } from '../ui';
+import { availableFirst } from '../lib';
 
 export default function Menu() {
   const { t, lang, dishes } = useSite();
@@ -7,12 +8,12 @@ export default function Menu() {
     ...CATEGORIES.map((c) => ({
       id: c.id,
       title: c[lang] ?? c.en,
-      items: dishes.filter((d) => d.content?.category === c.id),
+      items: availableFirst(dishes.filter((d) => d.content?.category === c.id)),
     })),
     {
       id: 'other',
       title: lang === 'vi' ? 'Món khác' : 'More',
-      items: dishes.filter((d) => !CATEGORIES.some((c) => c.id === d.content?.category)),
+      items: availableFirst(dishes.filter((d) => !CATEGORIES.some((c) => c.id === d.content?.category))),
     },
   ].filter((g) => g.items.length);
 

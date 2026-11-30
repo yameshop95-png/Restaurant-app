@@ -74,6 +74,11 @@ export function dishList(menu) {
   return rows.sort((a, b) => categoryOrder(a.content?.category) - categoryOrder(b.content?.category) || a.index - b.index);
 }
 
+// Xếp món còn hàng lên trước, món hết hàng xuống cuối — sort ổn định nên thứ tự
+// tương đối bên trong mỗi nhóm còn/hết giữ nguyên như thứ tự thực đơn trong app.
+// Chỉ dùng cho hiển thị trang Thực đơn trên website (Paul, 30/11/2026).
+export const availableFirst = (items) => [...items].sort((a, b) => (b.available ? 1 : 0) - (a.available ? 1 : 0));
+
 // Slug các trang món: khi có thực đơn thì chỉ món đang bán (kể cả bánh chưng khi đã có dòng).
 export function pageSlugs(menu) {
   const slugs = menu ? dishList(menu).map((d) => d.slug) : DISHES.filter((d) => d.id).map((d) => d.slug);
