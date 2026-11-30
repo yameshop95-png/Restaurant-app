@@ -21,7 +21,7 @@ import { exportCustomers, importCustomersFile } from '../lib/customerExcel';
 import { exportMenu, importMenuFile } from '../lib/menuExcel';
 import { alertBeep } from '../lib/due';
 import { exportOrders, importOrdersFile } from '../lib/orderExcel';
-import { fuelCostPerKmOf } from '../lib/opsReport';
+import { fuelCostPerKmOf, fuelPriceInfoOf } from '../lib/opsReport';
 import { formatMoney } from '../lib/stats';
 import { AccountCard, MoveLocalData, StaffManager } from '../components/StaffSettings';
 import ShippingZonesSettings from '../components/ShippingZonesSettings';
@@ -216,6 +216,31 @@ function ShopInfo({ settings, onUpdateSettings }) {
           />
           <span className="mt-1 block text-xs text-slate-400">Xe dầu của quán: 55 lít chạy ~800 km = 6,9 lít/100 km</span>
         </label>
+        {Number(settings.fuelPriceAuto?.centsPerLitre) > 0 && (
+          <div className="rounded-2xl bg-slate-50 px-4 py-3">
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-slate-700">Dùng giá dầu tự động (Servo Saver)</span>
+              <input
+                type="checkbox"
+                checked={settings.fuelPriceAutoEnabled !== false}
+                onChange={(e) => onUpdateSettings({ fuelPriceAutoEnabled: e.target.checked })}
+                className="h-5 w-5 shrink-0 accent-blue-500"
+              />
+            </label>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Giá hiện tại: <b>{String(settings.fuelPriceAuto.centsPerLitre).replace('.', ',')}¢ / lít</b>
+              {settings.fuelPriceAuto.fuelType ? ` · ${settings.fuelPriceAuto.fuelType}` : ''}
+              {settings.fuelPriceAuto.station ? ` · ${settings.fuelPriceAuto.station}` : ''}
+              {settings.fuelPriceAuto.priceUpdatedAt
+                ? ` · giá ngày ${new Date(settings.fuelPriceAuto.priceUpdatedAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
+                : ''}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Nguồn giá: Service Victoria — Fair Fuel Open Data (giá công bố trễ khoảng 24 giờ, tự cập nhật mỗi ngày). Sửa giá tay bên dưới là app
+              chuyển sang dùng giá tay.
+            </p>
+          </div>
+        )}
         <label className="block">
           <span className="mb-1 block text-sm font-semibold text-slate-700">Giá dầu ($ / lít)</span>
           <input
@@ -224,14 +249,17 @@ function ShopInfo({ settings, onUpdateSettings }) {
             min="0"
             step="0.01"
             value={settings.fuelPricePerLitre ?? ''}
-            onChange={(e) => onUpdateSettings({ fuelPricePerLitre: e.target.value === '' ? null : Number(e.target.value) })}
+            onChange={(e) =>
+              onUpdateSettings({ fuelPricePerLitre: e.target.value === '' ? null : Number(e.target.value), fuelPriceAutoEnabled: false })
+            }
             placeholder="2.50"
             className={inputClass}
           />
           <span className="mt-1 block text-xs text-slate-400">Sửa khi giá dầu thay đổi</span>
         </label>
         <p className="-mt-1 text-xs font-semibold text-slate-500">
-          ≈ {formatMoney(fuelCostPerKmOf(settings))} / km — dùng để ước tính chi phí dầu ở thẻ Giao hàng trong Báo cáo.
+          ≈ {formatMoney(fuelCostPerKmOf(settings))} / km{fuelPriceInfoOf(settings).source === 'auto' ? ' (theo giá tự động)' : ''} — dùng để ước
+          tính chi phí dầu ở thẻ Giao hàng trong Báo cáo.
         </p>
         <p className="text-xs text-slate-400">Tự lưu khi gõ, mọi máy trong quán đều thấy. Tên quán hiện ở menu và trong tin nhắn gửi shipper.</p>
       </div>
