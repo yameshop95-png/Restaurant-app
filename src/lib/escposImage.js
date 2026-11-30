@@ -162,7 +162,7 @@ export function canvasToEscpos(canvas) {
 }
 
 // Phiếu làm hàng của một ngày: tổng phần mỗi món (chữ to) rồi danh sách đơn theo giờ
-export function drawPrepSheet(sheet, label, shopName = '', timeOf = () => '') {
+export function drawPrepSheet(sheet, label, shopName = '') {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = 6000;
@@ -212,13 +212,10 @@ export function drawPrepSheet(sheet, label, shopName = '', timeOf = () => '') {
     for (const n of it.notes) text(`↳ ${n.qty} phần: ${n.note}`, 22, 400, PAD + 30, true);
   }
   if (!sheet.items.length) text('Không còn món nào phải làm', 26, 600);
-  dashed();
-  text('Đơn theo giờ', 24, 800);
-  for (const o of sheet.orders) {
-    const kind = o.type === 'delivery' ? 'Giao' : 'Lấy';
-    const done = o.status === 'pending' ? '' : ' (đã xong)';
-    text(`${timeOf(o)} #${o.number} ${o.customer?.name ?? ''} · ${kind}${done}`, 22, 700);
-    text((o.items ?? []).map((i) => `${i.qty} ${i.name}`).join(', '), 22, 400, PAD + 20);
+  if (sheet.extras?.length) {
+    dashed();
+    text('DANH SÁCH THÊM (so với phiếu đã in)', 24, 800);
+    for (const e of sheet.extras) text(`+${e.add} × ${e.name}`, 26, 700);
   }
   y += 24;
   const out = document.createElement('canvas');
