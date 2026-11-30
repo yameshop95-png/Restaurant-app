@@ -2,7 +2,7 @@
 
 > File này do **James** (trợ lý của Paul trên Muse) duy trì trong repo để **Claude** nắm được
 > những gì James đã làm, quyết định nào đã chốt, và việc gì còn mở — tránh làm trùng hoặc mâu thuẫn nhau.
-> Cập nhật lần cuối: 29/11/2026 (sau PR #96 + #98).
+> Cập nhật lần cuối: 30/11/2026 (sau PR #99).
 > Quy ước chung: kiểm tra main mới nhất trước khi làm (hai bên làm song song);
 > thay đổi của James đi qua PR nháp (build + test đạt), **báo Paul trước; Paul OK mới merge** — Paul đã
 > chốt lại quy ước này tối 21/11 (câu "tự merge luôn" cùng tối đã được anh rút lại, đừng dùng).
@@ -47,6 +47,7 @@
 | #95 | **Quy cách mua chi tiết như trên bao bì** (nâng cấp #94 theo ý Paul): form nguyên liệu khai `buyPacks × buyPackSize (buyPackMeasure)` — VD 1 thùng = 12 gói × 500 g — `buyBreakdown` trong lib/inventory tự nhân ra `buySize` (6 kg), `buyUnitOf` đọc qua nó; kiểu cũ chỉ-buySize vẫn chạy (dự phòng); form nhập hàng hiện quy cách đầy đủ + giá theo 100 g / 4 số lẻ cho đơn vị nhỏ; dữ liệu thật đã đặt quy cách cho 5 nguyên liệu (bột gạo, nấm mèo, bột ngọt, hạt nêm, nước mắm); test buyunit 23 kiểm | `4f9ec43` |
 | #96 | **Lãi lỗ theo dòng tiền làm số chính** (Paul chốt mô hình dòng tiền 28/11 — nhập hàng tổng chi phí, bán thu vô trừ ra; công thức/mẻ chỉ tham khảo): thẻ đầu tab Kho → Lãi lỗ đổi thành "Lãi theo dòng tiền (bán thu vô − tiền ra)" dùng `cashNet` có sẵn của `profitReport` (lưới Doanh thu / Tiền mua hàng / Chi phí khác), thẻ giá vốn công thức xuống dưới ghi rõ tham khảo + khối cảnh báo đi theo nó; KHÔNG đổi logic tính; test mới `test:cashview` (9) | `868349e` |
 | #98 | **Bỏ bắt buộc SĐT + ngày/giờ ở form Tạo đơn** (Paul, 29/11): `validate` nới — SĐT để trống OK (có nhập vẫn phải đủ 8 số), bỏ hẳn lỗi bắt buộc ngày/giờ cả đơn giao + đến lấy; `submit` chỉ tạo `deliverAt` khi có cả ngày và giờ, chưa chốt thì `null`; bỏ dấu * ở SĐT/Ngày/Giờ (Tên, Địa chỉ, món vẫn bắt buộc). App đã có sẵn xử lý đơn thiếu giờ: chip "Thiếu giờ giao", loại khỏi lộ trình/mẻ, in bill bỏ dòng giờ, `saleDate` lấy ngày tạo thay thế. PR #97 là bản gốc — đã đóng vì xung đột 1 file package.json với #96; #98 là bản thay thế nội dung y hệt dựng từ main mới (package.json gồm cả `test:cashview` + `test:orderform`); test mới `test:orderform` (14) | `223b44a` |
+| #99 | **Trang Thực đơn website tự xếp món còn hàng lên trước** (Paul, 30/11): helper `availableFirst` (sort ổn định) trong `src/site/lib.js`, chỉ áp dụng ở `src/site/pages/Menu.jsx` cho cả nhóm danh mục + "Món khác" — món hết hàng xuống cuối nhóm, vẫn hiện mờ + nhãn hết hàng; thứ tự trong nhóm giữ nguyên như thực đơn app. Trang chủ/thanh toán/slug không đổi (khoá nguồn trong test). Test mới `test:menusort` (10) | `1804080` |
 
 ## 2. PR đã đóng KHÔNG merge
 
