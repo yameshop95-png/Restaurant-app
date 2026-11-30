@@ -46,6 +46,21 @@ export function fuelCostPerKmOf(settings) {
   return (FUEL_DEFAULTS.litresPer100km / 100) * FUEL_DEFAULTS.pricePerLitre;
 }
 
+// Mô hình "bình dầu" của Paul: xe chạy ~800 km thì hết 1 bình 55 L
+// (55 L / 800 km là số đo thật của xe quán). Đây là lớp QUY ĐỔI hiển thị từ
+// tổng km giao hàng — không thay cách tính tiền dầu theo km ở trên.
+export const TANK_KM = 800;
+export const TANK_LITRES = 55;
+export function fuelTankOf(km) {
+  const total = Number(km) || 0;
+  const tanks = total / TANK_KM;
+  return {
+    tanks,
+    litres: tanks * TANK_LITRES,
+    remainKm: total <= 0 ? TANK_KM : (TANK_KM - (total % TANK_KM)) % TANK_KM,
+  };
+}
+
 const inPeriod = (orders, range) =>
   orders.filter((o) => {
     if (o.status === 'cancelled') return false;

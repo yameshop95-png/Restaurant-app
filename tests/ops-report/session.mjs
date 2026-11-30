@@ -4,7 +4,7 @@ process.env.TZ = 'Australia/Melbourne';
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { debtReport, deliveryReport, effectiveWaitMs, fuelCostPerKmOf, fuelPriceInfoOf, regionReport, webReport } from '../../src/lib/opsReport.js';
+import { debtReport, deliveryReport, effectiveWaitMs, fuelCostPerKmOf, fuelPriceInfoOf, fuelTankOf, regionReport, webReport } from '../../src/lib/opsReport.js';
 import { planRouteByArea } from '../../src/lib/route.js';
 import { storedGeoOf } from '../../src/lib/orderGeo.js';
 
@@ -159,6 +159,15 @@ check('Theo đợt: đợt 21/11 (đơn không toạ độ) km = 0, dầu = 0, c
 check('Theo đợt: tổng các đợt = tổng thẻ (phí 16, km, dầu)',
   dr2.runsDetail.reduce((s, r) => s + r.shipping, 0) === dr2.shippingCollected && near(dr2.runsDetail.reduce((s, r) => s + r.km, 0), dr2.km) && near(dr2.runsDetail.reduce((s, r) => s + r.fuel, 0), dr2.fuelCost));
 check('Theo vùng: mỗi hàng có chênh = phí thu − tiền dầu', dr2.byZone.every((z) => near(z.net, z.shipping - z.fuel)) && dr2.byZone.find((z) => z.shipping === 7).net === 7);
+
+// ---------- Bình dầu (800 km = 1 bình 55 L) ----------
+const tank1650 = fuelTankOf(1650);
+check('Bình dầu: 1.650 km = 2,0625 bình ≈ 113,4 L, còn 750 km đủ bình tiếp theo', near(tank1650.tanks, 2.0625, 0.0001) && near(tank1650.litres, 113.4375, 0.01) && tank1650.remainKm === 750);
+check('Bình dầu: đúng 800 km → tròn 1 bình, còn 0 km', fuelTankOf(800).tanks === 1 && fuelTankOf(800).remainKm === 0);
+check('Bình dầu: 0 km → 0 bình, còn nguyên 800 km', fuelTankOf(0).tanks === 0 && fuelTankOf(0).remainKm === 800);
+const drAll = deliveryReport(delOrders, { start: new Date(2000, 0, 1), end: new Date(2100, 0, 1) }, { geo: geoMap, start: SHOP, homeSide: 'vic', costPerKm: 0.5, now: new Date(2026, 10, 14, 7) });
+check('Bình dầu: dồn toàn hệ thống dùng CÙNG nguồn km với bảng theo đợt (dữ liệu chỉ có tháng 11 → bằng tổng kỳ)', near(drAll.km, dr.km) && drAll.runsDetail[0].saturday.getDate() === 14);
+check('Nguồn: thẻ Giao hàng có mục "Bình dầu"', fs.readFileSync(path.join(process.cwd(), 'src/components/OpsCards.jsx'), 'utf8').includes('Bình dầu'));
 
 console.log(failures ? `\n${failures} FAIL` : '\nTẤT CẢ PASS');
 process.exit(failures ? 1 : 0);

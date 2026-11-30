@@ -5,11 +5,11 @@ import { useMemo, useState } from 'react';
 import { Phone } from 'lucide-react';
 import { cachedGeocode } from '../lib/geo';
 import { storedGeoOf } from '../lib/orderGeo';
-import { debtReport, deliveryReport, fuelCostPerKmOf, fuelPriceInfoOf, regionReport, webReport } from '../lib/opsReport';
+import { debtReport, deliveryReport, fuelCostPerKmOf, fuelPriceInfoOf, fuelTankOf, regionReport, webReport } from '../lib/opsReport';
 import { PAYMENT_METHODS } from '../lib/orderStatus';
 import { formatMinutes, sideOf } from '../lib/route';
 import { DEFAULT_ZONES } from '../lib/shippingZones';
-import { formatMoney } from '../lib/stats';
+import { formatMoney, startOfWeek } from '../lib/stats';
 
 function Section({ title, children }) {
   return (
@@ -81,6 +81,9 @@ export function RegionCard({ orders, range, settings }) {
 // --- Thẻ C: Giao hàng ---
 const fmtSignedMoney = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatMoney(Math.abs(v))}`;
 const fmtCents = (c) => `${String(c).replace('.', ',')}¢`;
+const fmtKm1 = (v) => v.toFixed(1).replace('.', ',');
+const fmtKmInt = (v) => Math.round(v).toLocaleString('vi-VN');
+const ddmm = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 
 export function DeliveryOpsCard({ orders, range, settings }) {
   const zones = settings?.shippingZones ?? DEFAULT_ZONES;
@@ -89,7 +92,7 @@ export function DeliveryOpsCard({ orders, range, settings }) {
   const litres = priceInfo.litres;
   const price = priceInfo.pricePerLitre;
   const legacyOnly = priceInfo.source !== 'auto' && settings?.fuelLitresPer100km == null && settings?.fuelPricePerLitre == null && Number(settings?.fuelCostPerKm) > 0;
-  const data = useMemo(() => {
+  const routeCtx = useMemo(() => {
     // Toạ độ chỉ từ dữ liệu đã có: lưu trên đơn trước, cache của máy sau — không tra mạng
     const geo = new Map();
     for (const o of orders) {
@@ -98,8 +101,23 @@ export function DeliveryOpsCard({ orders, range, settings }) {
     }
     const start = settings?.shopAddress ? cachedGeocode(settings.shopAddress) : null;
     const homeSide = sideOf(settings?.shopAddress) ?? 'vic';
-    return deliveryReport(orders, range, { geo, start, homeSide, costPerKm, zones, litresPer100km: litres });
-  }, [orders, range, settings, zones, costPerKm, litres]);
+    return { geo, start, homeSide };
+  }, [orders, settings]);
+  const data = useMemo(
+    () => deliveryReport(orders, range, { ...routeCtx, costPerKm, zones, litresPer100km: litres }),
+    [orders, range, routeCtx, zones, costPerKm, litres],
+  );
+  // Bình dầu: dồn km từ đợt chạy đầu tiên có trong hệ thống tới nay — cùng một
+  // deliveryReport, cùng nguồn km với bảng theo đợt ở trên, chỉ khác kỳ (toàn bộ)
+  const tankData = useMemo(
+    () => deliveryReport(orders, { start: new Date(2000, 0, 1), end: new Date(2100, 0, 1) }, { ...routeCtx, costPerKm, zones, litresPer100km: litres }),
+    [orders, routeCtx, zones, costPerKm, litres],
+  );
+  const tank = fuelTankOf(tankData.km);
+  const tankFirst = tankData.runsDetail[0]?.saturday ?? null;
+  const weekStart = startOfWeek(new Date());
+  const weekRun = tankData.runsDetail.find((r) => r.saturday >= weekStart && r.saturday.getTime() < weekStart.getTime() + 7 * 86400000);
+  const latestRun = tankData.runsDetail[tankData.runsDetail.length - 1] ?? null;
 
   return (
     <Section title="Giao hàng">
@@ -189,6 +207,33 @@ export function DeliveryOpsCard({ orders, range, settings }) {
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {tankFirst && tankData.km > 0 && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-xs font-semibold text-slate-500">Bình dầu — 800 km = 1 bình (55 L)</p>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  {weekRun ? (
+                    <>
+                      Tuần này: <b className="text-slate-900">{fmtKm1(weekRun.km)} km</b> ·{' '}
+                    </>
+                  ) : latestRun ? (
+                    <>
+                      Đợt gần nhất {ddmm(latestRun.saturday)}: <b className="text-slate-900">{fmtKm1(latestRun.km)} km</b> ·{' '}
+                    </>
+                  ) : null}
+                  Dồn từ đợt đầu {ddmm(tankFirst)}/{tankFirst.getFullYear()}: <b className="text-slate-900">{fmtKmInt(tankData.km)} km</b> ={' '}
+                  <b className="text-slate-900">{fmtKm1(tank.tanks)} bình</b> (≈ {Math.round(tank.litres)} L · ≈ {formatMoney(tank.litres * price)})
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {tank.remainKm > 0 ? (
+                    <>
+                      Còn <b className="text-slate-900">{fmtKmInt(tank.remainKm)} km</b> nữa đủ bình tiếp theo
+                    </>
+                  ) : (
+                    'Vừa tròn số bình, chưa sang bình mới'
+                  )}
+                </p>
               </div>
             )}
           </>
