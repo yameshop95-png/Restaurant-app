@@ -12,6 +12,15 @@
 -- Chỉ chủ quán mới tạo được tài khoản quản lý (Cài đặt → Nhân viên & mã PIN).
 -- =====================================================================
 
+-- BỔ SUNG 30/11/2026: nới rào kiểm tra role của bảng — bản gốc của file này quên mất
+-- lệnh này nên app báo lỗi violates check constraint "staff_accounts_role_check" khi
+-- tạo tài khoản quản lý (hàm save_staff bên dưới cho phép 'manager' nhưng bảng chỉ
+-- cho 'owner'/'staff'). ĐÃ CHẠY trên server thật ngày 30/11/2026 theo duyệt của Paul;
+-- để ở đây cho hồ sơ đủ bộ, dựng lại server sau này không thiếu nữa.
+alter table public.staff_accounts drop constraint if exists staff_accounts_role_check;
+alter table public.staff_accounts add constraint staff_accounts_role_check
+  check (role in ('owner', 'manager', 'staff'));
+
 -- Quản lý là thành viên: đọc/ghi đơn, khách như nhân viên
 create or replace function public.is_member()
 returns boolean language sql stable security definer set search_path to '' as $$
