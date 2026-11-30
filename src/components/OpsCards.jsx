@@ -5,11 +5,11 @@ import { useMemo, useState } from 'react';
 import { Phone } from 'lucide-react';
 import { cachedGeocode } from '../lib/geo';
 import { storedGeoOf } from '../lib/orderGeo';
-import { FUEL_DEFAULTS, debtReport, deliveryReport, fuelCostPerKmOf, regionReport, webReport } from '../lib/opsReport';
+import { debtReport, deliveryReport, fuelCostPerKmOf, fuelPriceInfoOf, fuelTankOf, regionReport, webReport } from '../lib/opsReport';
 import { PAYMENT_METHODS } from '../lib/orderStatus';
 import { formatMinutes, sideOf } from '../lib/route';
 import { DEFAULT_ZONES } from '../lib/shippingZones';
-import { formatMoney } from '../lib/stats';
+import { formatMoney, startOfWeek } from '../lib/stats';
 
 function Section({ title, children }) {
   return (
@@ -79,13 +79,20 @@ export function RegionCard({ orders, range, settings }) {
 }
 
 // --- Thẻ C: Giao hàng ---
+const fmtSignedMoney = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatMoney(Math.abs(v))}`;
+const fmtCents = (c) => `${String(c).replace('.', ',')}¢`;
+const fmtKm1 = (v) => v.toFixed(1).replace('.', ',');
+const fmtKmInt = (v) => Math.round(v).toLocaleString('vi-VN');
+const ddmm = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+
 export function DeliveryOpsCard({ orders, range, settings }) {
   const zones = settings?.shippingZones ?? DEFAULT_ZONES;
   const costPerKm = fuelCostPerKmOf(settings);
-  const litres = Number(settings?.fuelLitresPer100km) > 0 ? Number(settings.fuelLitresPer100km) : FUEL_DEFAULTS.litresPer100km;
-  const price = Number(settings?.fuelPricePerLitre) > 0 ? Number(settings.fuelPricePerLitre) : FUEL_DEFAULTS.pricePerLitre;
-  const legacyOnly = settings?.fuelLitresPer100km == null && settings?.fuelPricePerLitre == null && Number(settings?.fuelCostPerKm) > 0;
-  const data = useMemo(() => {
+  const priceInfo = fuelPriceInfoOf(settings);
+  const litres = priceInfo.litres;
+  const price = priceInfo.pricePerLitre;
+  const legacyOnly = priceInfo.source !== 'auto' && settings?.fuelLitresPer100km == null && settings?.fuelPricePerLitre == null && Number(settings?.fuelCostPerKm) > 0;
+  const routeCtx = useMemo(() => {
     // Toạ độ chỉ từ dữ liệu đã có: lưu trên đơn trước, cache của máy sau — không tra mạng
     const geo = new Map();
     for (const o of orders) {
@@ -94,8 +101,23 @@ export function DeliveryOpsCard({ orders, range, settings }) {
     }
     const start = settings?.shopAddress ? cachedGeocode(settings.shopAddress) : null;
     const homeSide = sideOf(settings?.shopAddress) ?? 'vic';
-    return deliveryReport(orders, range, { geo, start, homeSide, costPerKm, zones });
-  }, [orders, range, settings, zones, costPerKm]);
+    return { geo, start, homeSide };
+  }, [orders, settings]);
+  const data = useMemo(
+    () => deliveryReport(orders, range, { ...routeCtx, costPerKm, zones, litresPer100km: litres }),
+    [orders, range, routeCtx, zones, costPerKm, litres],
+  );
+  // Bình dầu: dồn km từ đợt chạy đầu tiên có trong hệ thống tới nay — cùng một
+  // deliveryReport, cùng nguồn km với bảng theo đợt ở trên, chỉ khác kỳ (toàn bộ)
+  const tankData = useMemo(
+    () => deliveryReport(orders, { start: new Date(2000, 0, 1), end: new Date(2100, 0, 1) }, { ...routeCtx, costPerKm, zones, litresPer100km: litres }),
+    [orders, routeCtx, zones, costPerKm, litres],
+  );
+  const tank = fuelTankOf(tankData.km);
+  const tankFirst = tankData.runsDetail[0]?.saturday ?? null;
+  const weekStart = startOfWeek(new Date());
+  const weekRun = tankData.runsDetail.find((r) => r.saturday >= weekStart && r.saturday.getTime() < weekStart.getTime() + 7 * 86400000);
+  const latestRun = tankData.runsDetail[tankData.runsDetail.length - 1] ?? null;
 
   return (
     <Section title="Giao hàng">
@@ -131,12 +153,24 @@ export function DeliveryOpsCard({ orders, range, settings }) {
                 <b className="text-slate-900">{data.failedNow}</b>
               </li>
               <li className="flex justify-between">
-                <span>Phí ship đã thu</span>
+                <span>Tổng tiền ship đã thu</span>
                 <b className="text-slate-900">{formatMoney(data.shippingCollected)}</b>
               </li>
               <li className="flex justify-between">
-                <span>{legacyOnly ? `Chi phí dầu ước tính (${formatMoney(costPerKm)}/km — cài đặt cũ)` : `Chi phí dầu ước tính (${String(litres).replace('.', ',')} L/100 km × ${formatMoney(price)}/L)`}</span>
+                <span>
+                  {legacyOnly
+                    ? `Chi phí dầu ước tính (${formatMoney(costPerKm)}/km — cài đặt cũ)`
+                    : priceInfo.source === 'auto'
+                      ? `Chi phí dầu ước tính (${String(litres).replace('.', ',')} L/100 km × giá tự động ${fmtCents(priceInfo.auto.centsPerLitre)}/L · ${priceInfo.auto.fuelType ?? ''} ${priceInfo.auto.station ?? ''})`
+                      : `Chi phí dầu ước tính (${String(litres).replace('.', ',')} L/100 km × ${formatMoney(price)}/L)`}
+                </span>
                 <b className="text-slate-900">{formatMoney(data.fuelCost)}</b>
+              </li>
+              <li className="flex justify-between">
+                <span>Phí ship đã thu − tiền dầu</span>
+                <b className={data.shippingCollected - data.fuelCost >= 0 ? 'text-emerald-600' : 'text-red-500'}>
+                  {fmtSignedMoney(data.shippingCollected - data.fuelCost)}
+                </b>
               </li>
             </ul>
             <p className="mt-1 text-xs text-slate-400">Đơn giao không được chỉ đếm đơn đang ở trạng thái này.</p>
@@ -148,11 +182,58 @@ export function DeliveryOpsCard({ orders, range, settings }) {
                     <li key={z.zone} className="flex justify-between gap-2">
                       <span className="min-w-0 truncate">{z.zone}</span>
                       <span className="shrink-0">
-                        thu <b className="text-slate-900">{formatMoney(z.shipping)}</b> · dầu ≈ {formatMoney(z.fuel)}
+                        thu <b className="text-slate-900">{formatMoney(z.shipping)}</b> · dầu ≈ {formatMoney(z.fuel)} · chênh{' '}
+                        <b className={z.net >= 0 ? 'text-emerald-600' : 'text-red-500'}>{fmtSignedMoney(z.net)}</b>
                       </span>
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {data.runsDetail.length > 0 && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-xs font-semibold text-slate-500">Theo đợt chạy — phí thu so với tiền dầu</p>
+                <ul className="mt-1.5 space-y-1 text-sm text-slate-600">
+                  {data.runsDetail.map((r) => (
+                    <li key={r.saturday.toISOString()} className="flex justify-between gap-2">
+                      <span className="min-w-0 truncate">
+                        Thứ 7 {String(r.saturday.getDate()).padStart(2, '0')}/{String(r.saturday.getMonth() + 1).padStart(2, '0')} · {r.orders} đơn ·{' '}
+                        {r.km.toFixed(1).replace('.', ',')} km · {r.litres.toFixed(1).replace('.', ',')} L
+                      </span>
+                      <span className="shrink-0">
+                        phí <b className="text-slate-900">{formatMoney(r.shipping)}</b> · dầu {formatMoney(r.fuel)} ·{' '}
+                        <b className={r.net >= 0 ? 'text-emerald-600' : 'text-red-500'}>{fmtSignedMoney(r.net)}</b>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {tankFirst && tankData.km > 0 && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-xs font-semibold text-slate-500">Bình dầu — 800 km = 1 bình (55 L)</p>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  {weekRun ? (
+                    <>
+                      Tuần này: <b className="text-slate-900">{fmtKm1(weekRun.km)} km</b> ·{' '}
+                    </>
+                  ) : latestRun ? (
+                    <>
+                      Đợt gần nhất {ddmm(latestRun.saturday)}: <b className="text-slate-900">{fmtKm1(latestRun.km)} km</b> ·{' '}
+                    </>
+                  ) : null}
+                  Dồn từ đợt đầu {ddmm(tankFirst)}/{tankFirst.getFullYear()}: <b className="text-slate-900">{fmtKmInt(tankData.km)} km</b> ={' '}
+                  <b className="text-slate-900">{fmtKm1(tank.tanks)} bình</b> (≈ {Math.round(tank.litres)} L · ≈ {formatMoney(tank.litres * price)})
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {tank.remainKm > 0 ? (
+                    <>
+                      Còn <b className="text-slate-900">{fmtKmInt(tank.remainKm)} km</b> nữa đủ bình tiếp theo
+                    </>
+                  ) : (
+                    'Vừa tròn số bình, chưa sang bình mới'
+                  )}
+                </p>
               </div>
             )}
           </>

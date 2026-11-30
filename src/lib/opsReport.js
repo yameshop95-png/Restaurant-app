@@ -18,15 +18,47 @@ export const UNKNOWN_REGION = 'Chưa rõ vùng';
 // Có 1 trong 2 trường mới → dùng công thức (trường còn thiếu lấy mặc định);
 // chưa có trường mới mà máy đã lưu fuelCostPerKm cũ → dùng giá trị cũ.
 export const FUEL_DEFAULTS = { litresPer100km: 6.9, pricePerLitre: 2.5 };
-export function fuelCostPerKmOf(settings) {
-  if (settings?.fuelLitresPer100km != null || settings?.fuelPricePerLitre != null) {
-    const litres = Number(settings.fuelLitresPer100km) > 0 ? Number(settings.fuelLitresPer100km) : FUEL_DEFAULTS.litresPer100km;
-    const price = Number(settings.fuelPricePerLitre) > 0 ? Number(settings.fuelPricePerLitre) : FUEL_DEFAULTS.pricePerLitre;
-    return (litres / 100) * price;
+
+// Giá dầu đang dùng + nguồn của nó. Nguồn TỰ ĐỘNG: settings.fuelPriceAuto do cron
+// hằng ngày ghi vào cài đặt quán từ Servo Saver (Service Victoria), dạng
+// { centsPerLitre, fuelType, station, priceUpdatedAt, fetchedAt } — app chỉ đọc,
+// không tự gọi API. Paul sửa giá tay (hoặc tắt công tắc fuelPriceAutoEnabled)
+// thì giá tay ghi đè; chưa có dữ liệu tự động thì hành vi y như trước A7.
+export function fuelPriceInfoOf(settings) {
+  const litres = Number(settings?.fuelLitresPer100km) > 0 ? Number(settings.fuelLitresPer100km) : FUEL_DEFAULTS.litresPer100km;
+  const auto = settings?.fuelPriceAuto;
+  const autoCents = Number(auto?.centsPerLitre);
+  if (settings?.fuelPriceAutoEnabled !== false && autoCents > 0) {
+    return { litres, pricePerLitre: autoCents / 100, source: 'auto', auto };
   }
+  if (settings?.fuelLitresPer100km != null || settings?.fuelPricePerLitre != null) {
+    const price = Number(settings.fuelPricePerLitre) > 0 ? Number(settings.fuelPricePerLitre) : FUEL_DEFAULTS.pricePerLitre;
+    return { litres, pricePerLitre: price, source: 'manual', auto: null };
+  }
+  return { litres, pricePerLitre: FUEL_DEFAULTS.pricePerLitre, source: 'default', auto: null };
+}
+
+export function fuelCostPerKmOf(settings) {
+  const info = fuelPriceInfoOf(settings);
+  if (info.source !== 'default') return (info.litres / 100) * info.pricePerLitre;
   const legacy = Number(settings?.fuelCostPerKm);
   if (legacy > 0) return legacy;
   return (FUEL_DEFAULTS.litresPer100km / 100) * FUEL_DEFAULTS.pricePerLitre;
+}
+
+// Mô hình "bình dầu" của Paul: xe chạy ~800 km thì hết 1 bình 55 L
+// (55 L / 800 km là số đo thật của xe quán). Đây là lớp QUY ĐỔI hiển thị từ
+// tổng km giao hàng — không thay cách tính tiền dầu theo km ở trên.
+export const TANK_KM = 800;
+export const TANK_LITRES = 55;
+export function fuelTankOf(km) {
+  const total = Number(km) || 0;
+  const tanks = total / TANK_KM;
+  return {
+    tanks,
+    litres: tanks * TANK_LITRES,
+    remainKm: total <= 0 ? TANK_KM : (TANK_KM - (total % TANK_KM)) % TANK_KM,
+  };
 }
 
 const inPeriod = (orders, range) =>
@@ -115,7 +147,7 @@ export function regionReport(orders, range, zones = DEFAULT_ZONES) {
 // Gom đơn giao theo từng đợt thứ Bảy trong kỳ, chạy planRouteByArea bằng toạ độ
 // đã có sẵn (nơi gọi truyền vào: storedGeoOf trước, cachedGeocode sau — không tra
 // mạng ở đây) và cộng dồn điểm dừng / km / thời gian ước tính.
-export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', costPerKm = null, zones = DEFAULT_ZONES, now = new Date() } = {}) {
+export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', costPerKm = null, zones = DEFAULT_ZONES, now = new Date(), litresPer100km = FUEL_DEFAULTS.litresPer100km } = {}) {
   const period = inPeriod(orders, range);
   const delivery = period.filter((o) => o.type === 'delivery');
 
@@ -135,12 +167,27 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
   let crowKm = 0;
   let minutes = 0;
   const zoneKm = new Map();
-  for (const runOrders of runs.values()) {
+  const runsDetail = [];
+  for (const [sat, runOrders] of runs) {
     const plan = planRouteByArea(runOrders, geo, start, now, { homeSide });
     const runStops = plan.slots.reduce((n, s) => n + s.stops.length, 0);
     stops += runStops;
     crowKm += plan.totalKm;
     minutes += estimateRunMinutes(plan.totalKm, runStops).total;
+    // Chi tiết từng đợt: phí giao thu của đợt trừ tiền dầu của đợt (không tách theo đơn —
+    // một đợt chạy phục vụ nhiều đơn, tách theo đơn sẽ là số bịa)
+    const runKm = plan.totalKm * ROAD_FACTOR;
+    const runShipping = runOrders.reduce((s, o) => s + (Number(o.shippingFee) || 0), 0);
+    runsDetail.push({
+      saturday: new Date(sat),
+      orders: runOrders.length,
+      stops: runStops,
+      km: runKm,
+      litres: (runKm * litresPer100km) / 100,
+      fuel: runKm * perKm,
+      shipping: runShipping,
+      net: runShipping - runKm * perKm,
+    });
     for (const slot of plan.slots) {
       for (const stop of slot.stops) {
         if (stop.distanceKm == null) continue;
@@ -171,9 +218,12 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
   const byZone = [...zoneLabels]
     .map((label) => {
       const zkm = (zoneKm.get(label) ?? 0) * ROAD_FACTOR;
-      return { zone: label, shipping: shippingByZone.get(label) ?? 0, km: zkm, fuel: zkm * perKm };
+      const ship = shippingByZone.get(label) ?? 0;
+      const fuel = zkm * perKm;
+      return { zone: label, shipping: ship, km: zkm, fuel, net: ship - fuel };
     })
     .sort((a, b) => b.shipping - a.shipping);
+  runsDetail.sort((a, b) => a.saturday - b.saturday);
   // Độ phủ toạ độ (B5): đơn giao không có toạ độ đóng góp 0 km — phải nói rõ
   const withGeo = delivery.filter((o) => geo?.get(o.id)).length;
 
@@ -188,6 +238,7 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
     fuelCost: km * perKm,
     geoCoverage: { withGeo, total: delivery.length, low: delivery.length > 0 && withGeo / delivery.length < 0.8 },
     byZone,
+    runsDetail,
   };
 }
 
