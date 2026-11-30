@@ -2,7 +2,9 @@
 // Xử lý đơn web (E). Kỳ chính: tháng 11/2026. Chạy qua run.mjs (npm run test:opsreport).
 process.env.TZ = 'Australia/Melbourne';
 
-import { debtReport, deliveryReport, effectiveWaitMs, fuelCostPerKmOf, regionReport, webReport } from '../../src/lib/opsReport.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { debtReport, deliveryReport, effectiveWaitMs, fuelCostPerKmOf, fuelPriceInfoOf, regionReport, webReport } from '../../src/lib/opsReport.js';
 import { planRouteByArea } from '../../src/lib/route.js';
 import { storedGeoOf } from '../../src/lib/orderGeo.js';
 
@@ -130,6 +132,31 @@ check('Web: 1 đơn xác nhận chậm > 2 giờ, ghi số đơn 102', wr.slow.l
 check('B6: effectiveWaitMs trừ giờ đêm 22:00–07:00', effectiveWaitMs(at(11, 5, 23, 0), at(11, 6, 7, 20)) === 20 * 60000);
 const wrNight = webReport([mk({ source: 'web', createdAt: at(11, 5, 23, 0), confirmedAt: at(11, 6, 7, 20), deliverAt: at(11, 7), number: 106 })], NOV);
 check('B6: đơn qua đêm không bị tính là chậm > 2 giờ', wrNight.meanMs === 20 * 60000 && wrNight.slow.length === 0);
+
+// ---------- Giá dầu tự động (Servo Saver) + chi tiết theo đợt ----------
+const autoCfg = {
+  fuelLitresPer100km: 6.9,
+  fuelPricePerLitre: 2.5,
+  fuelPriceAuto: { centsPerLitre: 241.5, fuelType: 'PDSL', station: 'OTR WEST WODONGA', priceUpdatedAt: '2026-11-28T19:35:28Z', fetchedAt: '2026-11-30T00:00:00Z' },
+};
+check('Dầu tự động: có fuelPriceAuto → nguồn auto, giá 2,415 $/L', fuelPriceInfoOf(autoCfg).source === 'auto' && near(fuelPriceInfoOf(autoCfg).pricePerLitre, 2.415));
+check('Dầu tự động: $/km = 6,9 L × 2,415 / 100 ≈ 0,16664', near(fuelCostPerKmOf(autoCfg), 0.166635));
+check('Dầu tự động: tắt công tắc → giá tay 2,50 ghi đè ($0,1725/km)', fuelPriceInfoOf({ ...autoCfg, fuelPriceAutoEnabled: false }).source === 'manual' && near(fuelCostPerKmOf({ ...autoCfg, fuelPriceAutoEnabled: false }), 0.1725));
+check('Dầu tự động: centsPerLitre = 0 → không dùng, quay về giá tay', fuelPriceInfoOf({ fuelPricePerLitre: 2.5, fuelPriceAuto: { centsPerLitre: 0 } }).source === 'manual');
+check('Dầu tự động: chỉ có fuelPriceAuto (chưa từng nhập tay) vẫn dùng auto', fuelPriceInfoOf({ fuelPriceAuto: { centsPerLitre: 200 } }).source === 'auto' && near(fuelCostPerKmOf({ fuelPriceAuto: { centsPerLitre: 200 } }), 0.138));
+check('Dầu tự động: tắt + không giá tay + có giá cũ $/km → dùng giá cũ', near(fuelCostPerKmOf({ fuelCostPerKm: 0.3, fuelPriceAutoEnabled: false, fuelPriceAuto: { centsPerLitre: 241.5 } }), 0.3));
+check('Nguồn: useSettings giữ khoá fuelPriceAuto trong SHOP_KEYS (cron ghi không bị app ghi đè mất)',
+  fs.readFileSync(path.join(process.cwd(), 'src/hooks/useSettings.js'), 'utf8').includes("'fuelPriceAuto'"));
+
+const dr2 = deliveryReport(delOrders, NOV, { geo: geoMap, start: SHOP, homeSide: 'vic', costPerKm: 0.5, litresPer100km: 6.9, now: new Date(2026, 10, 14, 7) });
+check('Theo đợt: 2 đợt, xếp theo ngày tăng dần', dr2.runsDetail.length === 2 && dr2.runsDetail[0].saturday.getDate() === 14 && dr2.runsDetail[1].saturday.getDate() === 21 && dr2.runsDetail.every((r) => r.saturday.getDay() === 6));
+check('Theo đợt: đợt 14/11 có 3 đơn, phí thu 9, dầu = km × 0,5, chênh = phí − dầu',
+  dr2.runsDetail[0].orders === 3 && dr2.runsDetail[0].shipping === 9 && near(dr2.runsDetail[0].fuel, dr2.runsDetail[0].km * 0.5) && near(dr2.runsDetail[0].net, 9 - dr2.runsDetail[0].km * 0.5));
+check('Theo đợt: lít = km × 6,9 / 100', near(dr2.runsDetail[0].litres, (dr2.runsDetail[0].km * 6.9) / 100));
+check('Theo đợt: đợt 21/11 (đơn không toạ độ) km = 0, dầu = 0, chênh = phí thu 7', dr2.runsDetail[1].orders === 1 && dr2.runsDetail[1].km === 0 && dr2.runsDetail[1].fuel === 0 && dr2.runsDetail[1].net === 7);
+check('Theo đợt: tổng các đợt = tổng thẻ (phí 16, km, dầu)',
+  dr2.runsDetail.reduce((s, r) => s + r.shipping, 0) === dr2.shippingCollected && near(dr2.runsDetail.reduce((s, r) => s + r.km, 0), dr2.km) && near(dr2.runsDetail.reduce((s, r) => s + r.fuel, 0), dr2.fuelCost));
+check('Theo vùng: mỗi hàng có chênh = phí thu − tiền dầu', dr2.byZone.every((z) => near(z.net, z.shipping - z.fuel)) && dr2.byZone.find((z) => z.shipping === 7).net === 7);
 
 console.log(failures ? `\n${failures} FAIL` : '\nTẤT CẢ PASS');
 process.exit(failures ? 1 : 0);
