@@ -147,6 +147,8 @@ check('Dầu tự động: chỉ có fuelPriceAuto (chưa từng nhập tay) v�
 check('Dầu tự động: tắt + không giá tay + có giá cũ $/km → dùng giá cũ', near(fuelCostPerKmOf({ fuelCostPerKm: 0.3, fuelPriceAutoEnabled: false, fuelPriceAuto: { centsPerLitre: 241.5 } }), 0.3));
 check('Nguồn: useSettings giữ khoá fuelPriceAuto trong SHOP_KEYS (cron ghi không bị app ghi đè mất)',
   fs.readFileSync(path.join(process.cwd(), 'src/hooks/useSettings.js'), 'utf8').includes("'fuelPriceAuto'"));
+check('Nguồn: thẻ Giao hàng có dòng riêng "Tổng tiền ship đã thu" cạnh tiền dầu + chênh',
+  fs.readFileSync(path.join(process.cwd(), 'src/components/OpsCards.jsx'), 'utf8').includes('Tổng tiền ship đã thu'));
 
 const dr2 = deliveryReport(delOrders, NOV, { geo: geoMap, start: SHOP, homeSide: 'vic', costPerKm: 0.5, litresPer100km: 6.9, now: new Date(2026, 10, 14, 7) });
 check('Theo đợt: 2 đợt, xếp theo ngày tăng dần', dr2.runsDetail.length === 2 && dr2.runsDetail[0].saturday.getDate() === 14 && dr2.runsDetail[1].saturday.getDate() === 21 && dr2.runsDetail.every((r) => r.saturday.getDay() === 6));

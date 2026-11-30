@@ -135,7 +135,7 @@ export function DeliveryOpsCard({ orders, range, settings }) {
                 <b className="text-slate-900">{data.failedNow}</b>
               </li>
               <li className="flex justify-between">
-                <span>Phí ship đã thu</span>
+                <span>Tổng tiền ship đã thu</span>
                 <b className="text-slate-900">{formatMoney(data.shippingCollected)}</b>
               </li>
               <li className="flex justify-between">
