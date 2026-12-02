@@ -28,6 +28,7 @@
     "test:buyunit": "node tests/buy-unit/run.mjs",
     "test:cashview": "node tests/cash-view/run.mjs",
     "test:orderform": "node tests/order-form/run.mjs",
+    "test:typeswitch": "node tests/order-type-switch/run.mjs",
     "test:menusort": "node tests/menu-sort/run.mjs",
     "test:prepweek": "node tests/prep-week/run.mjs"
   },

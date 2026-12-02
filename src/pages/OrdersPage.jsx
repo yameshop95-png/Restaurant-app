@@ -131,7 +131,7 @@ const hhmm = (iso) => {
 };
 
 // Dòng gọn trong danh sách bên trái (màn rộng): số đơn + tên, giờ và loại đơn, tiền và trạng thái
-function OrderRow({ order, selected, onSelect, batchLabel }) {
+function OrderRow({ order, selected, onSelect, batchLabel, highlightType = false }) {
   const delivery = order.type === 'delivery';
   return (
     <li>
@@ -148,7 +148,11 @@ function OrderRow({ order, selected, onSelect, batchLabel }) {
             {order.customer?.name ? ` · ${order.customer.name}` : ''}
           </span>
           <span className="block text-sm text-slate-500">
-            {delivery ? 'Giao hàng' : 'Đến lấy'}
+            {delivery ? (
+              <span className={highlightType ? 'font-bold text-orange-600' : undefined}>Giao hàng</span>
+            ) : (
+              'Đến lấy'
+            )}
             {order.deliverAt ? ` · ${formatTime(order.deliverAt)}` : ''}
           </span>
         </span>
@@ -171,7 +175,7 @@ function DishThumb({ name }) {
   return <img src={photo} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
 }
 
-function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf }) {
+function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, highlightType = false }) {
   const status = STATUS[order.status];
   const cancelled = order.status === 'cancelled';
   const due = dueInfo(order, now);
@@ -304,10 +308,14 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       {order.customer && (
         <div className="mt-3 space-y-1.5 text-[15px] text-slate-700">
           {order.deliverAt && (
-            <p className="flex items-center gap-2 font-semibold text-slate-900">
+            <p
+              className={`flex items-center gap-2 font-semibold ${
+                order.type === 'delivery' && highlightType ? 'font-bold text-orange-600' : 'text-slate-900'
+              }`}
+            >
               {order.type === 'delivery' ? (
                 <>
-                  <Truck size={16} className="shrink-0" /> Giao {formatTime(order.deliverAt, true)}
+                  <Truck size={16} className="shrink-0" /> Giao hàng {formatTime(order.deliverAt, true)}
                 </>
               ) : (
                 <>
@@ -1084,6 +1092,7 @@ export default function OrdersPage({
                                 selected={order.id === selected.id}
                                 onSelect={setSelectedId}
                                 batchLabel={cookingView ? batchLabelOf(order) : null}
+                                highlightType={filter === 'pending'}
                               />
                             ))}
                           </ul>
@@ -1104,6 +1113,7 @@ export default function OrdersPage({
                       onMarkStep={onMarkStep}
                       batchLabel={cookingView ? batchLabelOf(selected) : null}
                       duplicateOf={dups.get(selected.id)}
+                      highlightType={filter === 'pending'}
                       />
                     </ul>
                   </div>
@@ -1132,6 +1142,7 @@ export default function OrdersPage({
                             onMarkStep={onMarkStep}
                             batchLabel={cookingView ? batchLabelOf(order) : null}
                             duplicateOf={dups.get(order.id)}
+                            highlightType={filter === 'pending'}
                             />
                           ))}
                         </ul>
