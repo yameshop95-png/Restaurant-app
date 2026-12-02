@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { History, MapPin, Minus, Phone, Plus, UserRound, X } from 'lucide-react';
+import { History, MapPin, Minus, Phone, Plus, ShoppingBag, Truck, UserRound, X } from 'lucide-react';
 import { sameCustomer, searchCustomers } from '../hooks/useCustomers';
 import { ORDER_TYPES } from '../lib/orderStatus';
 import { findDuplicate } from '../lib/duplicates';
@@ -94,7 +94,13 @@ const inputClass = (error) =>
 
 // Truyền `order` để sửa đơn đã tạo; không truyền là tạo đơn mới.
 export default function NewOrderSheet({ type, order, menu, customers = [], orders = [], zones = DEFAULT_ZONES, onSubmit, onClose }) {
-  const isDelivery = type === 'delivery';
+  // Sửa đơn: loại đơn lấy theo chính ĐƠN (không theo tab đang mở — tìm kiếm có thể
+  // mở ra đơn khác loại) và cho phép đổi Giao hàng ↔ Đến lấy ngay trong form khi
+  // đơn chưa đi giao (đang chờ xử lý / đã nấu xong). Tạo đơn mới vẫn theo `type`.
+  const canSwitchType = !!order && (order.status === 'pending' || order.status === 'done');
+  const [editType, setEditType] = useState(() => (order?.type === 'delivery' ? 'delivery' : 'pickup'));
+  const activeType = order ? editType : type;
+  const isDelivery = activeType === 'delivery';
   const typeInfo = ORDER_TYPES[isDelivery ? 'delivery' : 'pickup'];
   const [form, setForm] = useState(() => initialForm(order));
   const [qty, setQty] = useState(() => initialQty(order, menu));
@@ -216,15 +222,16 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
       }
     }
     onSubmit({
-      type,
+      type: activeType,
       customer: {
         name: form.name.trim(),
         phone: form.phone.trim(),
-        address: isDelivery ? form.address.trim() : '',
+        // Sửa đơn: giữ địa chỉ đã có kể cả khi đổi sang đến lấy, để đổi ngược lại không mất
+        address: order ? form.address.trim() : isDelivery ? form.address.trim() : '',
       },
       deliverAt,
       // Số bàn chỉ còn ở đơn tại quán của bản cũ: giữ nguyên khi sửa
-      table: isDelivery ? '' : form.table.trim(),
+      table: order ? form.table.trim() : isDelivery ? '' : form.table.trim(),
       note: form.note,
       items,
       shippingFee: round(fee),
@@ -244,6 +251,37 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
         </div>
 
         <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {canSwitchType && (
+            <div>
+              <p className="mb-1 text-sm font-semibold text-slate-700">Loại đơn</p>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Loại đơn">
+                <button
+                  type="button"
+                  onClick={() => setEditType('delivery')}
+                  aria-pressed={isDelivery}
+                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'}`}
+                >
+                  <Truck size={16} /> Giao hàng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditType('pickup')}
+                  aria-pressed={!isDelivery}
+                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${!isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'}`}
+                >
+                  <ShoppingBag size={16} /> Đến lấy
+                </button>
+              </div>
+              {editType !== (order.type === 'delivery' ? 'delivery' : 'pickup') && (
+                <p className="mt-1.5 text-xs font-semibold text-amber-700">
+                  {isDelivery
+                    ? 'Đã đổi sang giao hàng: cần có địa chỉ, phí ship tự tính theo vùng.'
+                    : 'Đã đổi sang đến lấy: phí ship tính về 0, địa chỉ vẫn giữ trong đơn.'}
+                </p>
+              )}
+            </div>
+          )}
+
           <Field label="Tên khách hàng" error={errors.name}>
             <div className="relative">
               <input
