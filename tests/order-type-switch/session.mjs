@@ -3,8 +3,9 @@
 // 1. Form Sửa đơn có nút đổi Giao hàng ↔ Đến lấy khi đơn chưa đi giao
 //    (trạng thái pending / done); đơn đang giao / đã giao / đã huỷ thì không có.
 // 2. Tạo đơn mới không có nút đổi (loại đơn theo tab như cũ).
-// 3. Danh sách Chờ xử lý: chữ "Giao hàng" được truyền cờ highlight (màu cam, đậm)
-//    vào cả OrderRow lẫn OrderCard; các danh sách khác không truyền.
+// 3. Mọi danh sách đơn: chữ "Giao hàng" màu cam + đậm ở cả OrderRow (kèm icon
+//    xe tải — Paul bổ sung 3/12 khi xem danh sách Chờ nấu trên PC/iPad) lẫn
+//    OrderCard; không còn cờ bật/tắt theo danh sách.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import React from 'react';
@@ -62,8 +63,9 @@ check('Sửa đơn giữ địa chỉ khi đổi sang đến lấy', sheetSrc.in
 
 // --- Khoá nguồn: làm nổi "Giao hàng" ở Chờ xử lý ---
 const pageSrc = readFileSync(path.join(process.cwd(), 'src/pages/OrdersPage.jsx'), 'utf8');
-check('Cả 3 chỗ render đều truyền highlightType theo filter pending', (pageSrc.match(/highlightType=\{filter === 'pending'\}/g) ?? []).length === 3);
+check('Không còn cờ highlightType — làm nổi áp dụng mọi danh sách', !pageSrc.includes('highlightType'));
 check('OrderRow + OrderCard đều có lớp chữ cam đậm cho Giao hàng', (pageSrc.match(/font-bold text-orange-600/g) ?? []).length >= 2);
+check('Dòng gọn có icon xe tải cạnh chữ Giao hàng', pageSrc.includes('<Truck size={14}'));
 check('Thẻ đơn hiện đủ chữ "Giao hàng" kèm giờ', pageSrc.includes('Giao hàng {formatTime(order.deliverAt, true)}'));
 
 console.log(`\nKẾT QUẢ: ${pass} đạt, ${fail} trượt`);
