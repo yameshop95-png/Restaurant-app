@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { POSTS } from '../data/posts';
-import { BLOG_ENABLED, dishText, path, photoAlt } from '../lib';
+import { availableFirst, BLOG_ENABLED, dishText, path, photoAlt } from '../lib';
 import { qtyStepForName } from '../../lib/qtyStep';
 import { DishCard, Link, Photo, Price, QtyControl, useSite } from '../ui';
 import { PostCard } from './Home';
@@ -12,7 +12,7 @@ export default function Dish({ slug }) {
   if (!dish) return <NotFound />;
   const txt = dishText(dish, lang);
   const posts = !BLOG_ENABLED ? [] : POSTS.filter((p) => p.dishes?.includes(dish.slug)).slice(0, 3);
-  const more = dishes.filter((d) => d.slug !== dish.slug && d.content?.category === dish.content?.category).slice(0, 3);
+  const more = availableFirst(dishes.filter((d) => d.slug !== dish.slug && d.content?.category === dish.content?.category)).slice(0, 3);
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">

@@ -19,7 +19,7 @@ import {
   slotsForDay,
   timeKey,
 } from '../format';
-import { checkoutLine, checkoutName, SOCIAL } from '../lib';
+import { availableFirst, checkoutLine, checkoutName, SOCIAL } from '../lib';
 import { useSite } from '../ui';
 import { joinAddress, suburbOptions } from '../suburbs';
 
@@ -460,7 +460,7 @@ export default function Checkout() {
                 </p>
               ) : (
                 <ul className="divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-card">
-                  {menu.map((m) => {
+                  {availableFirst(menu).map((m) => {
                     const out = m.available === false;
                     const label = out ? checkoutName(m, lang) : checkoutLine(m, lang);
                     return (
