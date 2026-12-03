@@ -10,7 +10,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import NewOrderSheet from '../../src/components/NewOrderSheet.jsx';
-import { isLegacyOrder } from '../../src/lib/legacyOrder.js';
+import { hiddenFromSearch, isLegacyOrder } from '../../src/lib/legacyOrder.js';
 
 let pass = 0;
 let fail = 0;
@@ -88,6 +88,17 @@ check('Đơn thường: tiêu đề "Sửa đơn #98"', normalHtml.includes('S�
 check('Đơn thường: có nút "Lưu thay đổi"', normalHtml.includes('Lưu thay đổi'));
 check('Đơn thường: KHÔNG có banner chỉ-xem', !normalHtml.includes('chỉ xem, không sửa được'));
 
+// --- hiddenFromSearch: tìm ở trạm đang làm việc không ra đơn cũ (Paul, 4/12) ---
+const legacyLite = { id: 'so-2026-05-16-645' };
+const normalLite = { id: '8e09475f-4952-4d4d-9aac-142b95bb9923' };
+check('Đơn sổ giấy bị ẩn khỏi tìm kiếm ở Chờ xử lý', hiddenFromSearch(legacyLite, 'pending') === true);
+check('Đơn sổ giấy bị ẩn khỏi tìm kiếm ở Chờ nấu', hiddenFromSearch(legacyLite, 'cooking') === true);
+check('Đơn sổ giấy vẫn tra được ở Hoàn thành', hiddenFromSearch(legacyLite, 'done') === false);
+check('Đơn sổ giấy vẫn tra được ở Đã ship', hiddenFromSearch(legacyLite, 'shipped') === false);
+check('Đơn sổ giấy vẫn tra được ở Đã thanh toán', hiddenFromSearch(legacyLite, 'paid') === false);
+check('Đơn thường không bị ẩn ở Chờ xử lý / Chờ nấu',
+  hiddenFromSearch(normalLite, 'pending') === false && hiddenFromSearch(normalLite, 'cooking') === false);
+
 // --- Khoá nguồn ---
 const sheetSrc = readFileSync(path.join(process.cwd(), 'src/components/NewOrderSheet.jsx'), 'utf8');
 check('Sheet dùng quy tắc chung lib/legacyOrder', sheetSrc.includes("from '../lib/legacyOrder'"));
@@ -99,6 +110,8 @@ check('OrdersPage dùng lib/legacyOrder', pageSrc.includes("from '../lib/legacyO
 check('Nhãn "Sổ giấy" hiện ở cả thẻ đơn và hàng gọn (≥2 chỗ)',
   (pageSrc.match(/Sổ giấy/g) ?? []).length >= 2);
 check('Nút mở đơn sổ giấy ghi "Xem đơn" (không phải "Sửa đơn")', pageSrc.includes('Xem đơn'));
+check('Tìm kiếm ở OrdersPage có qua hiddenFromSearch theo filter đang mở',
+  pageSrc.includes('!hiddenFromSearch(o, filter) && matchesQuery(o, searchQ)'));
 
 console.log(`\nlegacy-order: ${pass} đạt, ${fail} hỏng`);
 if (fail > 0) process.exit(1);

@@ -42,7 +42,7 @@ import { DEFAULT_ZONES } from '../lib/shippingZones';
 import { mapsUrl, shareOrder } from '../lib/shareOrder';
 import { formatMoney, itemsTotal, orderTotal } from '../lib/stats';
 import { duplicateNumbers } from '../lib/duplicates';
-import { isLegacyOrder } from '../lib/legacyOrder';
+import { hiddenFromSearch, isLegacyOrder } from '../lib/legacyOrder';
 
 // Trạng thái xử lý đơn: Chờ xử lý → Hoàn thành (nấu xong) → Đang giao (chỉ đơn giao hàng) → Đã ship / Đã lấy. Thanh toán là cờ riêng (`paid`).
 const STATUS = {
@@ -795,7 +795,7 @@ export default function OrdersPage({
     // Ở mục "Chờ nấu" riêng (fixedFilter), tìm kiếm cũng quét toàn bộ đơn như hàng nấu gộp.
     const pool = searching ? (fixedFilter ? orders : ofType) : filter === 'cooking' ? orders : ofType;
     const list = searching
-      ? pool.filter((o) => matchesQuery(o, searchQ) && matchesDate(o, date))
+      ? pool.filter((o) => !hiddenFromSearch(o, filter) && matchesQuery(o, searchQ) && matchesDate(o, date))
       : pool.filter(FILTERS.find((f) => f.id === filter).match);
     // Đơn chưa xong (Chờ xử lý / Chờ nấu / Hoàn thành): giờ lấy / giờ giao sớm nhất lên trước.
     // Đơn đã xong, đã huỷ và kết quả tìm kiếm: mới nhất lên trước.
