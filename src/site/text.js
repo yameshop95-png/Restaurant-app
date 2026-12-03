@@ -70,6 +70,7 @@ export const SITE_TEXT = {
     menuDescription:
       'Bánh cuốn, giò chả, xôi khúc and more. Pre-order for Saturday pickup (6 am–9 pm) or delivery.',
     portion: 'Size',
+    halfKg: 'Also available by the half kilo — order 0.5 kg, 1.5 kg…',
     add: 'Add to order',
     inOrder: (n) => `${n} in your order`,
     soldOut: 'Sold out',
@@ -161,6 +162,7 @@ export const SITE_TEXT = {
     menuTitle: 'Thực đơn',
     menuIntro: 'Nguyên liệu tươi, làm mới mỗi tuần. Nhận hàng thứ 7, 6 giờ sáng đến 9 giờ tối, ngày khác theo yêu cầu, hoặc giao sáng thứ 7.',
     portion: 'Định lượng',
+    halfKg: 'Có bán nửa ký — đặt 0,5 kg, 1,5 kg…',
     add: 'Thêm vào đơn',
     inOrder: (n) => `Đã chọn ${n}`,
     soldOut: 'Hết món',

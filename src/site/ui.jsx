@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Facebook, Mail, Minus, Phone, Plus, ShoppingBag } from 'lucide-react';
 import { TAGLINE } from '../lib/brand';
+import { qtyStepForName } from '../lib/qtyStep';
 import { formatMoney } from './format';
 import { TEXT as ORDER_TEXT } from '../order/i18n';
 import { formatClock, formatPhoneDisplay, formatPhoneTel } from './format';
@@ -52,6 +53,7 @@ export function Photo({ src, alt, className = '', eager = false }) {
 export function QtyControl({ dish, size = 'md' }) {
   const { cart, setQty, t, mounted } = useSite();
   const qty = mounted ? (cart[dish.id] ?? 0) : 0;
+  const step = qtyStepForName(dish.name);
   const btn = size === 'lg' ? 'h-12 w-12' : 'h-10 w-10';
   if (!dish.id) return null;
   if (!dish.available) {
@@ -60,7 +62,7 @@ export function QtyControl({ dish, size = 'md' }) {
   if (!qty) {
     return (
       <button
-        onClick={() => setQty(dish.id, 1)}
+        onClick={() => setQty(dish.id, step)}
         className={`btn btn-accent ${size === 'lg' ? 'h-12' : 'h-10 px-5 text-base'}`}
       >
         <Plus size={18} /> {t.add}
@@ -70,16 +72,16 @@ export function QtyControl({ dish, size = 'md' }) {
   return (
     <div className="flex items-center gap-2">
       <button
-        onClick={() => setQty(dish.id, qty - 1)}
-        aria-label={`−1 ${dish.name}`}
+        onClick={() => setQty(dish.id, qty - step)}
+        aria-label={`−${step} ${dish.name}`}
         className={`flex ${btn} items-center justify-center border border-slate-300 text-ink hover:bg-mist`}
       >
         <Minus size={18} />
       </button>
-      <span className="w-6 text-center text-lg font-bold tabular-nums">{qty}</span>
+      <span className="w-10 text-center text-lg font-bold tabular-nums">{qty}</span>
       <button
-        onClick={() => setQty(dish.id, qty + 1)}
-        aria-label={`+1 ${dish.name}`}
+        onClick={() => setQty(dish.id, qty + step)}
+        aria-label={`+${step} ${dish.name}`}
         className={`flex ${btn} items-center justify-center bg-blue-500 text-white hover:bg-blue-600`}
       >
         <Plus size={18} />

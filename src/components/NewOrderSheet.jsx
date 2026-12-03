@@ -4,16 +4,14 @@ import { sameCustomer, searchCustomers } from '../hooks/useCustomers';
 import { ORDER_TYPES } from '../lib/orderStatus';
 import { findDuplicate } from '../lib/duplicates';
 import { DEFAULT_ZONES, matchZone } from '../lib/shippingZones';
-import { dishKey } from '../lib/dishKey';
+import { qtyStepForName } from '../lib/qtyStep';
 import { formatMoney } from '../lib/stats';
 
 const TITLE = { pickup: 'Tạo đơn đến lấy', delivery: 'Tạo đơn giao hàng' };
 
-// Món bán theo ký mà khách hay đặt nửa ký (Paul, 3/12/2026): bấm +/- theo bước
-// 0,5 kg để ghi được 0,5 kg hay 1,5 kg; mọi món khác vẫn bước 1 như cũ. Nhận
-// diện theo khoá món đã chuẩn hoá (dishKey) nên tên ghi kèm định lượng vẫn khớp.
-const HALF_STEP_KEYS = new Set(['banh cuon', 'banh uot']);
-export const qtyStepOf = (dish) => (HALF_STEP_KEYS.has(dishKey(dish?.name ?? '')) ? 0.5 : 1);
+// Bước số lượng theo món: Bánh cuốn/Bánh ướt đi bước 0,5 kg, món khác bước 1
+// (quy tắc chung với website ở lib/qtyStep.js).
+export const qtyStepOf = (dish) => qtyStepForName(dish?.name);
 
 // "YYYY-MM-DDTHH:mm" theo giờ máy, dùng cho ô ngày/giờ
 const localDateTime = (date = new Date()) => {

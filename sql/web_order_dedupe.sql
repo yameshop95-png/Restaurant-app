@@ -5,6 +5,11 @@
 -- Website gửi kèm một "mã đơn tạm" (clientKey) cho mỗi lần đặt. Khách bấm Đặt lại vì mạng
 -- chập chờn (đơn đã tạo nhưng mất phản hồi) → máy chủ thấy mã đã có, trả lại đúng đơn cũ,
 -- không tạo đơn thứ 2. Giữ nguyên mọi kiểm tra cũ (ngày nghỉ, giờ chốt, giá tính lại...).
+--
+-- CẬP NHẬT 3/12/2026: số lượng món nhận theo bước 0,5 (qty numeric thay vì int) để khách
+-- đặt được 0,5 kg / 1,5 kg Bánh cuốn, Bánh ướt trên website. Giao diện chỉ cho hai món
+-- đó chọn nửa ký; máy chủ nhận bước 0,5 cho mọi món vì quán luôn xác nhận tay từng đơn
+-- web trước khi làm. Chạy lại file này sau khi gộp PR #106 để hàm trên máy chủ ăn khớp.
 -- =====================================================================
 
 create index if not exists orders_client_key_idx on public.orders ((data ->> 'clientKey'))
@@ -33,7 +38,7 @@ declare
   due timestamptz;
   local_due timestamp;
   it jsonb;
-  qty int;
+  qty numeric;
   m record;
   items jsonb := '[]'::jsonb;
   subtotal numeric := 0;
@@ -53,9 +58,9 @@ begin
       where o.data ->> 'clientKey' = ckey and o.created_at > now() - interval '2 days' limit 1;
     if found then
       return jsonb_build_object('number', prev.number,
-        'subtotal', (select coalesce(sum((i ->> 'price')::numeric * (i ->> 'qty')::int), 0) from jsonb_array_elements(prev.data -> 'items') i),
+        'subtotal', (select coalesce(sum((i ->> 'price')::numeric * (i ->> 'qty')::numeric), 0) from jsonb_array_elements(prev.data -> 'items') i),
         'fee', coalesce((prev.data ->> 'shippingFee')::numeric, 0),
-        'total', (select coalesce(sum((i ->> 'price')::numeric * (i ->> 'qty')::int), 0) from jsonb_array_elements(prev.data -> 'items') i)
+        'total', (select coalesce(sum((i ->> 'price')::numeric * (i ->> 'qty')::numeric), 0) from jsonb_array_elements(prev.data -> 'items') i)
                  + coalesce((prev.data ->> 'shippingFee')::numeric, 0),
         'deliverAt', prev.data ->> 'deliverAt', 'duplicate', true);
     end if;
@@ -111,11 +116,11 @@ begin
   end if;
   for it in select value from jsonb_array_elements(payload -> 'items') loop
     begin
-      qty := (it ->> 'qty')::int;
+      qty := (it ->> 'qty')::numeric;
     exception when others then
       return jsonb_build_object('error', 'items');
     end;
-    if qty is null or qty < 1 or qty > 50 then return jsonb_build_object('error', 'items'); end if;
+    if qty is null or qty < 0.5 or qty > 50 or qty * 2 <> trunc(qty * 2) then return jsonb_build_object('error', 'items'); end if;
     select mi.id, mi.data into m from public.menu_items mi where mi.id = it ->> 'id';
     if not found then return jsonb_build_object('error', 'unavailable'); end if;
     if coalesce((m.data ->> 'available')::boolean, true) = false then
