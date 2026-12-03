@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { POSTS } from '../data/posts';
 import { BLOG_ENABLED, dishText, path, photoAlt } from '../lib';
+import { qtyStepForName } from '../../lib/qtyStep';
 import { DishCard, Link, Photo, Price, QtyControl, useSite } from '../ui';
 import { PostCard } from './Home';
 import NotFound from './NotFound';
@@ -39,6 +40,7 @@ export default function Dish({ slug }) {
               <b>{t.portion}:</b> {txt.portion}
             </p>
           )}
+          {qtyStepForName(dish.name) === 0.5 && <p className="text-sm font-semibold text-blue-600">{t.halfKg}</p>}
           {txt.description && <p className="text-lg leading-8 text-slate-500">{txt.description}</p>}
           <p className="text-slate-600">{t.storage}</p>
           <p className="text-slate-500">{t.allergy}</p>

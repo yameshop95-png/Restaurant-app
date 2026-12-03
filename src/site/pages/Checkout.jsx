@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, Check, Clock, Loader2, MessageCircle, Minus, Phone, Plus, ShoppingBag, Truck } from 'lucide-react';
 import { DEFAULT_ZONES } from '../../lib/shippingZones';
+import { qtyStepForName } from '../../lib/qtyStep';
 import { formatMoney } from '../format';
 import { TEXT } from '../../order/i18n';
 import { siteClient, store } from '../client';
@@ -29,23 +30,23 @@ const DAYS_AHEAD = 14;
 
 const pad = (n) => String(n).padStart(2, '0');
 
-function Stepper({ qty, name, t, onChange, disabled }) {
+function Stepper({ qty, name, t, onChange, disabled, step = 1 }) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       {qty > 0 && (
         <>
           <button
-            onClick={() => onChange(qty - 1)}
+            onClick={() => onChange(qty - step)}
             aria-label={t.remove(name)}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-800 active:bg-slate-200"
           >
             <Minus size={18} />
           </button>
-          <span className="w-6 text-center text-lg font-bold tabular-nums">{qty}</span>
+          <span className="w-10 text-center text-lg font-bold tabular-nums">{qty}</span>
         </>
       )}
       <button
-        onClick={() => onChange(qty + 1)}
+        onClick={() => onChange(qty + step)}
         disabled={disabled}
         aria-label={t.add(name)}
         className={`flex h-10 w-10 items-center justify-center rounded-full ${
@@ -473,6 +474,7 @@ export default function Checkout() {
                             qty={qty[m.id] ?? 0}
                             name={checkoutName(m, lang)}
                             t={t}
+                            step={qtyStepForName(m.name)}
                             onChange={(n) => setItem(m.id, n)}
                           />
                         )}
@@ -708,7 +710,7 @@ export default function Checkout() {
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => setCartQty(m.id, 1)}
+                          onClick={() => setCartQty(m.id, qtyStepForName(m.name))}
                           className="rounded-full border border-blue-500 px-3 py-1.5 text-sm font-semibold text-blue-500 active:bg-blue-50"
                         >
                           + {checkoutName(m, lang)} · {formatMoney(Number(m.price))}
