@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { History, MapPin, Minus, Phone, Plus, ShoppingBag, Truck, UserRound, X } from 'lucide-react';
+import { BookOpen, History, MapPin, Minus, Phone, Plus, ShoppingBag, Truck, UserRound, X } from 'lucide-react';
 import { sameCustomer, searchCustomers } from '../hooks/useCustomers';
-import { ORDER_TYPES } from '../lib/orderStatus';
+import { ORDER_TYPES, statusLabel } from '../lib/orderStatus';
+import { isLegacyOrder } from '../lib/legacyOrder';
 import { findDuplicate } from '../lib/duplicates';
 import { DEFAULT_ZONES, matchZone } from '../lib/shippingZones';
 import { qtyStepForName } from '../lib/qtyStep';
-import { formatMoney } from '../lib/stats';
+import { formatMoney, itemsTotal, orderTotal } from '../lib/stats';
 
 const TITLE = { pickup: 'Tạo đơn đến lấy', delivery: 'Tạo đơn giao hàng' };
 
@@ -244,6 +245,82 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
     });
     onClose();
   };
+
+  // Đơn sổ giấy (lịch sử mùa trước): chỉ xem, không sửa — hiện tóm tắt đơn thay
+  // cho form sửa, để không ai sửa nhầm số liệu lịch sử và không nhầm với đơn mới.
+  if (order && isLegacyOrder(order)) {
+    return (
+      <div className="staff-scrim fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
+        <div className="staff-sheet flex max-h-[95vh] w-full flex-col rounded-t-3xl bg-card sm:max-w-lg sm:rounded-3xl">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <h2 className="text-lg font-bold text-slate-900">Đơn #{order.number} · Sổ giấy</h2>
+            <button onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Đóng">
+              <X size={22} />
+            </button>
+          </div>
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <p className="flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-800">
+              <BookOpen size={18} className="mt-0.5 shrink-0" />
+              Đơn nhập từ sổ giấy (mùa trước) — chỉ xem, không sửa được, để giữ đúng số liệu lịch sử. Cần sửa thì báo James.
+            </p>
+            {order.customer?.name && (
+              <div className="space-y-0.5">
+                <p className="text-base font-bold text-slate-900">{order.customer.name}</p>
+                {order.customer.phone && <p className="text-sm text-slate-500">{order.customer.phone}</p>}
+                {order.customer.address && <p className="text-sm text-slate-500">{order.customer.address}</p>}
+              </div>
+            )}
+            <p className="text-sm text-slate-500">
+              {order.type === 'delivery' ? 'Giao hàng' : 'Đến lấy'} · {statusLabel(order.status)} · {order.paid ? 'Đã thu tiền' : 'Chưa thu tiền'}
+              {order.deliverAt ? ` · ${new Date(order.deliverAt).toLocaleString('vi-VN')}` : ''}
+            </p>
+            <ul className="divide-y divide-slate-100">
+              {(order.items ?? []).map((i, idx) => (
+                <li key={idx} className="flex items-baseline justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <span className="font-semibold text-slate-900">{i.name}</span>
+                    <span className="block text-sm text-slate-500">
+                      {i.qty} × {formatMoney(i.price)}
+                      {i.note ? ` · ${i.note}` : ''}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-semibold tabular-nums text-slate-900">{formatMoney(i.qty * i.price)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="space-y-1 border-t border-slate-200 pt-3 text-sm">
+              <p className="flex justify-between text-slate-500">
+                <span>Tạm tính</span>
+                <span className="tabular-nums">{formatMoney(itemsTotal(order))}</span>
+              </p>
+              {Number(order.shippingFee) > 0 && (
+                <p className="flex justify-between text-slate-500">
+                  <span>Phí ship</span>
+                  <span className="tabular-nums">{formatMoney(order.shippingFee)}</span>
+                </p>
+              )}
+              {Number(order.discount) > 0 && (
+                <p className="flex justify-between text-slate-500">
+                  <span>Giảm giá</span>
+                  <span className="tabular-nums">−{formatMoney(order.discount)}</span>
+                </p>
+              )}
+              <p className="flex justify-between text-base font-bold text-slate-900">
+                <span>Tổng</span>
+                <span className="tabular-nums">{formatMoney(orderTotal(order))}</span>
+              </p>
+            </div>
+            {order.note && <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{order.note}</p>}
+          </div>
+          <div className="border-t border-slate-200 px-5 py-4">
+            <button onClick={onClose} className="w-full rounded-2xl bg-slate-900 py-3.5 text-base font-semibold text-white">
+              Đóng
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="staff-scrim fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
   Armchair,
+  BookOpen,
+  Eye,
   Banknote,
   Check,
   Clock,
@@ -40,6 +42,7 @@ import { DEFAULT_ZONES } from '../lib/shippingZones';
 import { mapsUrl, shareOrder } from '../lib/shareOrder';
 import { formatMoney, itemsTotal, orderTotal } from '../lib/stats';
 import { duplicateNumbers } from '../lib/duplicates';
+import { isLegacyOrder } from '../lib/legacyOrder';
 
 // Trạng thái xử lý đơn: Chờ xử lý → Hoàn thành (nấu xong) → Đang giao (chỉ đơn giao hàng) → Đã ship / Đã lấy. Thanh toán là cờ riêng (`paid`).
 const STATUS = {
@@ -164,6 +167,11 @@ function OrderRow({ order, selected, onSelect, batchLabel }) {
           {batchLabel && (
             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">{batchLabel}</span>
           )}
+          {isLegacyOrder(order) && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+              <BookOpen size={12} /> Sổ giấy
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -227,6 +235,11 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
                 <Globe size={12} /> Online
               </span>
             )}
+            {isLegacyOrder(order) && (
+              <span className="ml-1 inline-flex items-center gap-1 font-semibold text-amber-700">
+                <BookOpen size={12} /> Sổ giấy
+              </span>
+            )}
           </p>
           {!cancelled && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -244,7 +257,15 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
                 onClick={() => onEdit(order)}
                 className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold text-slate-600 active:bg-slate-200"
               >
-                <Pencil size={14} /> Sửa đơn
+                {isLegacyOrder(order) ? (
+                  <>
+                    <Eye size={14} /> Xem đơn
+                  </>
+                ) : (
+                  <>
+                    <Pencil size={14} /> Sửa đơn
+                  </>
+                )}
               </button>
               <button
                 onClick={async () => {

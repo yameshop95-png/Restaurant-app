@@ -30,6 +30,7 @@
     "test:orderform": "node tests/order-form/run.mjs",
     "test:typeswitch": "node tests/order-type-switch/run.mjs",
     "test:halfstep": "node tests/half-step/run.mjs",
+    "test:legacy": "node tests/legacy-order/run.mjs",
     "test:menusort": "node tests/menu-sort/run.mjs",
     "test:prepweek": "node tests/prep-week/run.mjs"
   },
