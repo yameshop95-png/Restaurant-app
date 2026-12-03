@@ -43,6 +43,8 @@ import { mapsUrl, shareOrder } from '../lib/shareOrder';
 import { formatMoney, itemsTotal, orderTotal } from '../lib/stats';
 import { duplicateNumbers } from '../lib/duplicates';
 import { hiddenFromSearch, isLegacyOrder } from '../lib/legacyOrder';
+import { matchesDate, matchesDateInWeek } from '../lib/dateFilter';
+import { weekKeyOf, weekLabel } from '../lib/prep';
 
 // Trạng thái xử lý đơn: Chờ xử lý → Hoàn thành (nấu xong) → Đang giao (chỉ đơn giao hàng) → Đã ship / Đã lấy. Thanh toán là cờ riêng (`paid`).
 const STATUS = {
@@ -704,16 +706,6 @@ function matchesQuery(order, query) {
   return text.includes(q);
 }
 
-// Lọc theo ngày (YYYY-MM-DD): đơn tạo hoặc giao trong ngày đó, theo giờ máy
-function matchesDate(order, date) {
-  if (!date) return true;
-  const local = (iso) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  return local(order.createdAt) === date || (order.deliverAt && local(order.deliverAt) === date);
-}
-
 // Tab "Đơn hàng": 2 tab con Đến lấy / Giao hàng. Tab "Đơn ship": chỉ đơn giao hàng (fixedType = 'delivery').
 // Mục "Chờ nấu": khoá cứng vào trạm chờ nấu (fixedFilter = 'cooking'), ẩn cả tab loại đơn lẫn hàng chip lọc.
 // "Lộ trình giao" chỉ có ở tab "Đơn ship": bên "Đơn hàng" (kể cả tab con Giao hàng) chỉ xem danh sách,
@@ -789,13 +781,19 @@ export default function OrdersPage({
   );
   // Đang tìm kiếm: tìm trong mọi trạng thái, mới tạo lên trước
   const searching = query.trim() !== '' || date !== '';
+  // Ở Chờ xử lý / Chờ nấu, ô lịch lọc theo tuần: nhãn kết quả hiện tuần ("Thứ 7 05/12")
+  const [py, pm, pd] = date ? date.split('-').map(Number) : [];
+  const pickedWeekLabel =
+    date && (filter === 'pending' || filter === 'cooking') ? weekLabel(weekKeyOf(new Date(py, pm - 1, pd))) : null;
   // Lọc + sắp xếp chỉ chạy lại khi đơn / bộ lọc đổi, không chạy lại mỗi lần đồng hồ nhảy
   const visible = useMemo(() => {
     // Hàng "Chờ nấu" là hàng chung của bếp: gộp cả đơn giao và đơn đến lấy, không chia theo tab loại đơn.
     // Ở mục "Chờ nấu" riêng (fixedFilter), tìm kiếm cũng quét toàn bộ đơn như hàng nấu gộp.
     const pool = searching ? (fixedFilter ? orders : ofType) : filter === 'cooking' ? orders : ofType;
+    // Chờ xử lý / Chờ nấu lọc theo TUẦN bán hàng, các mục khác lọc theo ngày (xem lib/dateFilter)
+    const matchDate = filter === 'pending' || filter === 'cooking' ? matchesDateInWeek : matchesDate;
     const list = searching
-      ? pool.filter((o) => !hiddenFromSearch(o, filter) && matchesQuery(o, searchQ) && matchesDate(o, date))
+      ? pool.filter((o) => !hiddenFromSearch(o, filter) && matchesQuery(o, searchQ) && matchDate(o, date))
       : pool.filter(FILTERS.find((f) => f.id === filter).match);
     // Đơn chưa xong (Chờ xử lý / Chờ nấu / Hoàn thành): giờ lấy / giờ giao sớm nhất lên trước.
     // Đơn đã xong, đã huỷ và kết quả tìm kiếm: mới nhất lên trước.
@@ -975,7 +973,8 @@ export default function OrdersPage({
           {searching && (
             <div className="mb-3 flex items-center justify-between px-1 text-sm">
               <span className="text-slate-600">
-                Tìm thấy <b>{visible.length}</b> đơn{date && ` ngày ${date.split('-').reverse().join('/')}`}
+                Tìm thấy <b>{visible.length}</b> đơn
+                {date && (pickedWeekLabel ? ` · tuần ${pickedWeekLabel}` : ` ngày ${date.split('-').reverse().join('/')}`)}
               </span>
               <button
                 onClick={() => {
