@@ -4,9 +4,16 @@ import { sameCustomer, searchCustomers } from '../hooks/useCustomers';
 import { ORDER_TYPES } from '../lib/orderStatus';
 import { findDuplicate } from '../lib/duplicates';
 import { DEFAULT_ZONES, matchZone } from '../lib/shippingZones';
+import { dishKey } from '../lib/dishKey';
 import { formatMoney } from '../lib/stats';
 
 const TITLE = { pickup: 'Tạo đơn đến lấy', delivery: 'Tạo đơn giao hàng' };
+
+// Món bán theo ký mà khách hay đặt nửa ký (Paul, 3/12/2026): bấm +/- theo bước
+// 0,5 kg để ghi được 0,5 kg hay 1,5 kg; mọi món khác vẫn bước 1 như cũ. Nhận
+// diện theo khoá món đã chuẩn hoá (dishKey) nên tên ghi kèm định lượng vẫn khớp.
+const HALF_STEP_KEYS = new Set(['banh cuon', 'banh uot']);
+export const qtyStepOf = (dish) => (HALF_STEP_KEYS.has(dishKey(dish?.name ?? '')) ? 0.5 : 1);
 
 // "YYYY-MM-DDTHH:mm" theo giờ máy, dùng cho ô ngày/giờ
 const localDateTime = (date = new Date()) => {
@@ -389,22 +396,25 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
                     <div className="flex items-center gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-slate-900">{m.name}</p>
-                        <p className="text-sm text-slate-500">{formatMoney(priceOf(m))}</p>
+                        <p className="text-sm text-slate-500">
+                        {formatMoney(priceOf(m))}
+                        {qtyStepOf(m) === 0.5 && <span> / {m.portion ?? '1 kg'} · đặt được 0,5 kg</span>}
+                      </p>
                       </div>
                       {n > 0 && (
                         <>
                           <button
-                            onClick={() => change(m.id, -1)}
+                            onClick={() => change(m.id, -qtyStepOf(m))}
                             className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-700 active:bg-slate-200"
                             aria-label={`Bớt ${m.name}`}
                           >
                             <Minus size={18} />
                           </button>
-                          <span className="w-6 text-center text-lg font-bold">{n}</span>
+                          <span className="w-10 text-center text-lg font-bold">{n}</span>
                         </>
                       )}
                       <button
-                        onClick={() => change(m.id, 1)}
+                        onClick={() => change(m.id, qtyStepOf(m))}
                         className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 text-slate-900 active:bg-slate-100"
                         aria-label={`Thêm ${m.name}`}
                       >
