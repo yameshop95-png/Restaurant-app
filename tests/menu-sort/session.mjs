@@ -1,8 +1,8 @@
-// Test trang Thực đơn website tự xếp món còn hàng lên trên — Paul, 30/11/2026:
-// trong từng nhóm món, món còn hàng (available) nổi lên trước, món hết hàng
-// xuống cuối nhóm, thứ tự tương đối bên trong mỗi nhóm giữ nguyên như thực
-// đơn app. Chỉ áp dụng ở trang Thực đơn (Menu.jsx) — trang chủ và thanh toán
-// không đổi hành vi.
+// Test website tự xếp món còn hàng lên trên — Paul, 30/11/2026 (trang Thực
+// đơn) + 3/12/2026 (trang thanh toán + món liên quan ở trang món): món còn
+// hàng (available) nổi lên trước, món hết hàng xuống cuối, thứ tự tương đối
+// bên trong giữ nguyên như thực đơn app. Trang chủ giữ nguyên hành vi cũ
+// (danh sách món nổi bật chọn tay theo featured).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { availableFirst, dishList } from '../../src/site/lib.js';
@@ -38,13 +38,15 @@ const sorted = availableFirst(rows);
 const expected = [...rows.filter((r) => r.available), ...rows.filter((r) => !r.available)];
 check('Sau xếp: mọi món còn hàng đứng trước mọi món hết hàng, thứ tự trong nhóm nguyên vẹn', names(sorted).join('|') === names(expected).join('|'));
 
-// --- Khoá nguồn: chỉ trang Thực đơn dùng availableFirst ---
+// --- Khoá nguồn: Thực đơn + Thanh toán + món liên quan dùng availableFirst ---
 const menuSrc = readFileSync(path.join(process.cwd(), 'src/site/pages/Menu.jsx'), 'utf8');
 check('Menu.jsx xếp cả hai loại nhóm (danh mục + Món khác)', (menuSrc.match(/availableFirst\(dishes\.filter/g) ?? []).length === 2);
 const homeSrc = readFileSync(path.join(process.cwd(), 'src/site/pages/Home.jsx'), 'utf8');
 check('Trang chủ không bị đổi hành vi', !homeSrc.includes('availableFirst'));
 const checkoutSrc = readFileSync(path.join(process.cwd(), 'src/site/pages/Checkout.jsx'), 'utf8');
-check('Thanh toán không bị đổi hành vi', !checkoutSrc.includes('availableFirst'));
+check('Checkout.jsx xếp danh sách chọn món còn hàng lên đầu', checkoutSrc.includes('availableFirst(menu).map'));
+const dishSrc = readFileSync(path.join(process.cwd(), 'src/site/pages/Dish.jsx'), 'utf8');
+check('Dish.jsx xếp món liên quan còn hàng lên đầu trước khi lấy 3 món', dishSrc.includes('availableFirst(dishes.filter'));
 
 console.log(`\nmenu-sort: ${pass} đạt, ${fail} trượt`);
 console.log(fail ? 'CÓ TEST TRƯỢT' : 'TẤT CẢ PASS');
