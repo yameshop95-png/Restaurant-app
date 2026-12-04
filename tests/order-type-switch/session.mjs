@@ -11,6 +11,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import NewOrderSheet from '../../src/components/NewOrderSheet.jsx';
+import { applyOrderEdit } from '../../src/lib/orderEdit.js';
 
 let pass = 0;
 let fail = 0;
@@ -60,6 +61,53 @@ const sheetSrc = readFileSync(path.join(process.cwd(), 'src/components/NewOrderS
 check('Lưu đơn ghi type theo activeType (loại đã chọn trong form)', sheetSrc.includes('type: activeType'));
 check('Điều kiện cho đổi loại: pending hoặc done', sheetSrc.includes("order.status === 'pending' || order.status === 'done'"));
 check('Sửa đơn giữ địa chỉ khi đổi sang đến lấy', sheetSrc.includes('address: order ? form.address.trim() :'));
+
+// --- Lưu thật qua tầng dữ liệu: applyOrderEdit phải GHI loại đơn xuống ---
+// Lỗi đơn #93 (Paul, 4/12/2026): form gửi type mới nhưng hàm lưu updateOrder
+// ở useOrders bỏ sót trường type — bấm Lưu xong đơn vẫn giữ loại cũ.
+const editOf = (type) => ({
+  type,
+  customer: { name: 'Bùi Tuấn(SS)', phone: '', address: '' },
+  deliverAt: '2026-12-04T21:30:00.000Z',
+  table: '',
+  note: '',
+  items: [
+    { name: 'Bánh cuốn', price: 16, qty: 1 },
+    { name: 'Chả Chiên', price: 13, qty: 1 },
+  ],
+  shippingFee: 0,
+  discount: 0,
+});
+const order93 = {
+  id: 'o93',
+  number: 93,
+  type: 'delivery',
+  status: 'pending',
+  paid: false,
+  paidAt: null,
+  createdAt: '2026-12-01T09:53:59.277Z',
+  geo: { for: '15 Lindsay st\nWodonga VIC 3690', lat: -36.128487, lng: 146.8782347, zone: 'Wodonga 3690' },
+  customer: { name: 'Bùi Tuấn(SS)', phone: '', address: '' },
+  deliverAt: '2026-12-04T21:30:00.000Z',
+  items: [{ name: 'Bánh cuốn', price: 16, qty: 1 }],
+  shippingFee: 0,
+  discount: 0,
+  table: '',
+  note: '',
+};
+const switched = applyOrderEdit(order93, editOf('pickup'));
+check('Đổi giao → đến lấy: type lưu thành pickup', switched.type === 'pickup');
+check('Đổi loại: giữ số đơn + trạng thái + thanh toán', switched.number === 93 && switched.status === 'pending' && switched.paid === false);
+check('Đổi loại: giữ geo + ngày tạo', switched.geo?.zone === 'Wodonga 3690' && switched.createdAt === order93.createdAt);
+check('Đổi loại: món mới từ form được ghi', switched.items.length === 2 && switched.items[1].name === 'Chả Chiên');
+check('Đổi ngược đến lấy → giao hàng cũng lưu', applyOrderEdit({ ...order93, type: 'pickup' }, editOf('delivery')).type === 'delivery');
+const noType = editOf('pickup');
+delete noType.type;
+check('Dữ liệu sửa thiếu type → giữ loại cũ', applyOrderEdit(order93, noType).type === 'delivery');
+
+const ordersHookSrc = readFileSync(path.join(process.cwd(), 'src/hooks/useOrders.js'), 'utf8');
+check('useOrders lưu sửa đơn qua applyOrderEdit', ordersHookSrc.includes('applyOrderEdit(o, data)'));
+check('useOrders không còn tự liệt kê trường (đường cũ bỏ sót type)', !ordersHookSrc.includes('{ ...o, customer, deliverAt, table, note: note.trim(), items, shippingFee, discount }'));
 
 // --- Khoá nguồn: làm nổi "Giao hàng" ở Chờ xử lý ---
 const pageSrc = readFileSync(path.join(process.cwd(), 'src/pages/OrdersPage.jsx'), 'utf8');

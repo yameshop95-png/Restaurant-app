@@ -1,4 +1,5 @@
 import useCloudList, { dataOf, shallowPatch } from './useCloudList';
+import { applyOrderEdit } from '../lib/orderEdit';
 import { supabase } from '../lib/supabase';
 
 // Đơn hàng lưu trên máy chủ, mọi máy đăng nhập đều thấy cùng một danh sách.
@@ -108,13 +109,10 @@ export default function useOrders(account) {
       prev.map((o) => (o.id === id ? { ...o, paid, paymentMethod: paid ? paymentMethod : null, paidAt } : o)),
     );
 
-  // Sửa đơn đã tạo: thông tin khách, giờ giao, ghi chú, món. Giữ nguyên số đơn, trạng thái, thanh toán.
-  const updateOrder = (id, { customer, deliverAt, table, note, items, shippingFee, discount }) =>
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === id ? { ...o, customer, deliverAt, table, note: note.trim(), items, shippingFee, discount } : o,
-      ),
-    );
+  // Sửa đơn đã tạo: loại đơn, thông tin khách, giờ giao, ghi chú, món (xem
+  // lib/orderEdit). Giữ nguyên số đơn, trạng thái, thanh toán.
+  const updateOrder = (id, data) =>
+    setOrders((prev) => prev.map((o) => (o.id === id ? applyOrderEdit(o, data) : o)));
 
   // Khôi phục từ Excel / chuyển dữ liệu cũ: chỉ thêm đơn chưa có (theo id), đơn đã có giữ nguyên.
   // Trả về số đơn được thêm.
