@@ -4,6 +4,8 @@
 //  2) Tiến độ chuyến chỉ đếm đơn giao xong HÔM NAY (isShippedToday trong
 //     lib/orderStatus.js, dựa vào mốc shippedAt) — lịch sử không làm sai số liệu.
 // Chạy qua run.mjs (npm run test:routelinks).
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { directionsUrl, routeSegments, MAX_ROUTE_STOPS } from '../../src/lib/geo.js';
 import { isShippedToday, needsCustomerMessage } from '../../src/lib/orderStatus.js';
 import { planRoute, planRouteByArea, sideOf } from '../../src/lib/route.js';
@@ -274,6 +276,17 @@ for (const app of ['google', 'apple']) {
   g2.set('x', null);
   const pn = planRouteByArea(unl, g2, SHOP, now8);
   check('chưa có toạ độ: vẫn hiện, xếp vào bên Albury', pn.slots.at(-1).stops.some((x) => x.order.id === 'x' && x.geo === null));
+}
+
+// --- Khoá nguồn: mặc định chế độ lộ trình ở Đơn ship là "Theo giờ" ---
+// Paul, 4/12/2026: ưu tiên giờ giao trước rồi tối ưu quãng đường — đổi mặc định
+// từ 'area' (24/11) sang 'time'; máy đã tự chọn 'area' thì vẫn giữ 'area'.
+{
+  const plannerSrc = readFileSync(path.join(process.cwd(), 'src/components/RoutePlanner.jsx'), 'utf8');
+  check('Mặc định Đơn ship là Theo giờ (chỉ giữ area khi máy đã chọn area)',
+    plannerSrc.includes("localStorage.getItem('routeMode') === 'area' ? 'area' : 'time'"));
+  check('Không còn mặc định area cũ + nhánh lỗi dự phòng cũng về Theo giờ',
+    !plannerSrc.includes("=== 'time' ? 'time' : 'area'") && plannerSrc.includes("return 'time';"));
 }
 
 console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} trượt`);
