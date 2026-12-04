@@ -14,4 +14,10 @@ giấy. Với các đơn này:
   món, tổng tiền, ghi chú) — không có đường nào nộp thay đổi.
 - Đơn thường (app/web) không đổi gì: form sửa nguyên vẹn.
 
+Bổ sung 4/12/2026 (Paul): tìm kiếm ở hai trạm đang làm việc — **Chờ xử lý** và
+**Chờ nấu** — không hiện đơn sổ giấy (`hiddenFromSearch` trong cùng lib), vì
+tra ở đó mà ra đơn cũ rất dễ nhầm với đơn đang bán. Ở các mục đã xong (Hoàn
+thành, Đã ship, Đã thanh toán, Đã huỷ) tìm kiếm vẫn ra đơn sổ giấy như cũ;
+danh sách thường (không tìm kiếm) không đổi ở mọi mục.
+
 Chạy: `npm run test:legacy`

@@ -8,3 +8,12 @@
 export function isLegacyOrder(order) {
   return typeof order?.id === 'string' && order.id.startsWith('so-');
 }
+
+// Tìm kiếm ở hai trạm đang làm việc (Chờ xử lý / Chờ nấu) KHÔNG hiện đơn sổ
+// giấy (Paul, 4/12/2026): ở hai mục này mà tra ra đơn cũ thì rất dễ nhầm với
+// đơn đang bán. Đơn sổ giấy chỉ tra được ở các mục đã xong (Hoàn thành, Đã
+// ship, Đã thanh toán, Đã huỷ) — nơi chúng thuộc về; danh sách thường (không
+// tìm kiếm) không đổi ở mọi mục.
+export function hiddenFromSearch(order, filterId) {
+  return (filterId === 'pending' || filterId === 'cooking') && isLegacyOrder(order);
+}
