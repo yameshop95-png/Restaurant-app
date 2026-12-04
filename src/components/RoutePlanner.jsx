@@ -29,13 +29,14 @@ const hhmm = (iso) => {
 export default function RoutePlanner({ orders, now, settings, onSetStatus, onStoreGeo }) {
   const [start, setStart] = useState(null); // { lat, lng, label, kind: 'gps' | 'shop' }
   const [slotMinutes, setSlotMinutes] = useState(30);
-  // 'area': bên Wodonga trước, ~10:00 mới qua Albury – Lavington (mặc định, ý Paul 24/11);
-  // 'time': kiểu cũ, theo khung giờ. Nhớ lựa chọn trên máy.
+  // 'time': ưu tiên khung giờ giao trước, trong khung tối ưu quãng đường (mặc định,
+  // ý Paul 4/12/2026 — thay mặc định 'area' hôm 24/11); 'area': bên Wodonga trước,
+  // ~10:00 mới qua Albury – Lavington. Máy nào đã tự chọn 'area' thì giữ lựa chọn đó.
   const [mode, setMode] = useState(() => {
     try {
-      return localStorage.getItem('routeMode') === 'time' ? 'time' : 'area';
+      return localStorage.getItem('routeMode') === 'area' ? 'area' : 'time';
     } catch {
-      return 'area';
+      return 'time';
     }
   });
   const chooseMode = (m) => {
