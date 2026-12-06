@@ -187,7 +187,7 @@ function ShiftClose({ orders, now, shopName }) {
               <li key={e.key} title={e.hint ?? undefined} className="flex items-center gap-2 text-sm">
                 <i className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: e.color }} />
                 <span
-                  className={`min-w-0 flex-1 truncate ${e.key === 'unpaid' ? 'font-medium text-red-600' : 'text-slate-600'}`}
+                  className={`min-w-0 flex-1 ${e.key === 'unpaid' ? 'font-medium text-red-600' : 'text-slate-600'}`}
                 >
                   {e.label}
                 </span>
@@ -292,7 +292,7 @@ function WeekMoneyDonut({ stats }) {
           {entries.map((e, i) => (
             <li key={e.key} className="flex items-center gap-2 text-sm">
               <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: e.color }} />
-              <span className={`min-w-0 flex-1 truncate ${e.key === 'unpaid' ? 'font-medium text-red-600' : 'text-slate-600'}`}>
+              <span className={`min-w-0 flex-1 ${e.key === 'unpaid' ? 'font-medium text-red-600' : 'text-slate-600'}`}>
                 {e.label}
               </span>
               <span className={`shrink-0 font-bold tabular-nums ${e.key === 'unpaid' ? 'text-red-600' : 'text-slate-900'}`}>
@@ -433,6 +433,13 @@ export default function HomePage({ orders, now, settings, isOwner, isManager, on
       <div>
         <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Tổng tuần này</h2>
         <p className="mt-1 text-base text-slate-500">Từ thứ Hai {formatDate(stats.weekStart)}</p>
+        {/* D-d: Chủ nhật có HAI đợt liên quan — ghi rõ cả hai kèm ngày (helper
+            dùng chung lib/sellingWeek qua summarize().sellingRuns) */}
+        {stats.sellingRuns?.length > 1 && (
+          <p className="mt-1 text-sm font-semibold text-slate-600">
+            Hôm nay là Chủ nhật: {stats.sellingRuns.map((r) => r.label).join(' · ')} — số dưới đây là đợt vừa xong.
+          </p>
+        )}
       </div>
 
       {seeWeekMoney ? (

@@ -1,6 +1,7 @@
 import { dishKey, dishLabel } from './dishKey';
 import { isShippedToday } from './orderStatus';
 import { saleDate } from './saleDate';
+import { sellingSaturdays } from './sellingWeek';
 
 // Mốc đầu tuần: 00:00 sáng thứ Hai theo giờ máy. Số liệu "tuần này" tự reset tại mốc này.
 export function startOfWeek(now = new Date()) {
@@ -76,7 +77,16 @@ export const itemsTotal = (order) => order.items.reduce((sum, i) => sum + i.pric
 export const orderTotal = (order) => itemsTotal(order) + (order.shippingFee || 0) - (order.discount || 0);
 
 export function summarize(allOrders, now = new Date(), menu = []) {
-  // Đơn đã huỷ không tính vào doanh thu
+  // QUY ƯỚC DOANH THU TUẦN (D-j, audit 06/12 — ghi rõ theo đúng code hiện tại,
+  // PR 6 chỉ ghi lại quy ước, KHÔNG đổi con số):
+  //   - Loại duy nhất bị trừ ra là đơn ĐÃ HUỶ (status 'cancelled').
+  //   - Đơn web CHƯA XÁC NHẬN (vẫn 'pending', chưa có confirmedAt) VẪN tính
+  //     vào doanh thu tuần — số tuần vì vậy là doanh thu KỲ VỌNG của đợt,
+  //     gồm cả đơn còn có thể bị từ chối/huỷ về sau.
+  //   - Đơn GIAO KHÔNG ĐƯỢC (status 'failed') VẪN tính vào doanh thu tuần
+  //     chừng nào chưa bị huỷ — khách hẹn giao lại vẫn là doanh thu của đợt.
+  //   - Tuần của một đơn tính theo ngày bán saleDate (ngày giao
+  //     deliverAt ?? createdAt), không theo ngày tạo (từ PR #84).
   const orders = allOrders.filter((o) => o.status !== 'cancelled');
   const weekStart = startOfWeek(now);
   const weekEnd = new Date(weekStart);
@@ -127,6 +137,10 @@ export function summarize(allOrders, now = new Date(), menu = []) {
 
   return {
     weekStart,
+    // D-d: đợt thứ Bảy liên quan theo helper DÙNG CHUNG (lib/sellingWeek) —
+    // Chủ nhật trả cả đợt vừa xong lẫn đợt tới kèm nhãn ngày, để Màn hình
+    // chính không lệch định nghĩa "tuần này" với Báo cáo/Phiếu làm hàng.
+    sellingRuns: sellingSaturdays(now),
     weekPaid: { total: sumOf(weekPaid), count: weekPaid.length },
     weekUnpaid: { total: weekUnpaid.total, count: weekUnpaid.count },
     olderUnpaid: { total: olderUnpaid.total, count: olderUnpaid.count },
