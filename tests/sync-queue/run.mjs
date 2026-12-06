@@ -17,6 +17,9 @@ const groups = [
   ['Sửa cùng một đơn 2 lần lúc mất mạng, đóng app, mở lại', ['s3-close-edits', 's4-reopen-edits']],
   ['Máy chủ từ chối: giữ lại qua lần đóng app, Thử lại được, bỏ qua được', ['s5-fail-close', 's6-reopen-failed']],
   ['Có mạng: hành vi như cũ, không để lại gì', ['s7-online']],
+  ['A6: hai máy đổi trạng thái cùng lúc — thao tác cũ bị bỏ + báo (S8)', ['s8-conflict']],
+  ['A7 + D-h: cài đặt vá từng khoá, mốc in của nhân viên, lỗi 0 dòng (S9)', ['s9-settings', 's9b-settings-missing']],
+  ['Chưa chạy SQL sync_safety: tự lùi về cách ghi cũ', ['s10-fallback']],
 ];
 
 let failed = 0;

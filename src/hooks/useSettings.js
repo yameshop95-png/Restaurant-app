@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import useCloudList from './useCloudList';
-import { supabase } from '../lib/supabase';
+import { runFromSpec } from '../lib/sync';
 import { DEFAULT_ZONES } from '../lib/shippingZones';
 
 // Thông tin quán (tên, SĐT, địa chỉ, logo) lưu trên máy chủ, mọi máy dùng chung; chỉ chủ quán sửa được.
@@ -46,17 +46,28 @@ export function loadLocalSettings() {
 }
 
 const fromRow = (row) => ({ ...row.data, id: row.id });
+// D-h (issue #113): ghi cài đặt quán theo TỪNG KHOÁ đổi (spec shopSetting trong
+// lib/sync → RPC patch_shop_setting) thay vì ghi đè cả khối như trước — hai máy
+// sửa hai khoá khác nhau không còn đè nhau, và bản cũ trên máy không đè mất
+// fuelPriceAuto do cron giá dầu ghi. Chưa có RPC thì lib/sync tự lùi về ghi cả
+// khối (fallbackData) kèm kiểm tra 0 dòng = lỗi (A7).
 const write = ({ changed }) =>
-  changed.map(([, next]) => {
+  changed.flatMap(([old, next]) => {
     const data = Object.fromEntries(SHOP_KEYS.map((k) => [k, next[k] ?? SHOP_DEFAULTS[k]]));
     // Máy chủ (place_web_order) đọc vùng ship dạng danh sách; null làm mọi đơn giao hàng từ website bị lỗi
     if (!Array.isArray(data.shippingZones)) data.shippingZones = DEFAULT_ZONES;
-    return {
-      rowId: next.id,
-      run: () => supabase.from('shop_settings').update({ data }).eq('id', next.id),
-      spec: { kind: 'update', table: 'shop_settings', rowId: next.id, values: { data } },
-      onDone: () => {},
-    };
+    return SHOP_KEYS.filter(
+      (k) => JSON.stringify(old?.[k] ?? SHOP_DEFAULTS[k]) !== JSON.stringify(next[k] ?? SHOP_DEFAULTS[k]),
+    ).map((k) => {
+      const spec = {
+        kind: 'shopSetting',
+        rowId: next.id,
+        key: k,
+        value: k === 'shippingZones' ? data.shippingZones : (next[k] ?? SHOP_DEFAULTS[k]),
+        fallbackData: data,
+      };
+      return { rowId: next.id, run: runFromSpec(spec), spec, onDone: () => {} };
+    });
   });
 
 export default function useSettings() {

@@ -128,6 +128,62 @@ if (scenario === 's1-close-offline') {
   check('đơn đã lên máy chủ', Boolean(readServer().tables.orders?.['ord-9']));
   check('không còn gì trong hàng đợi đã lưu', ((await readIdbSettled()).stores.sync.queue ?? []).length === 0);
   check('không lỗi, không chờ', syncState().failed === 0 && syncState().error === null);
+} else if (scenario === 's8-conflict') {
+  // S8 (audit): iPad đã bấm "Giao không được" (máy chủ = failed); điện thoại mất
+  // sóng bấm "Đã giao xong" (thao tác canh from=delivering). Có sóng lại: thao tác
+  // phải bị BỎ + báo xung đột, KHÔNG đè trạng thái của iPad.
+  setNet({});
+  seedServer({
+    orders: {
+      'ord-8': { id: 'ord-8', data: { status: 'failed', paid: true } },
+      'ord-9': { id: 'ord-9', data: { status: 'delivering', paid: false } },
+    },
+  });
+  await syncReady();
+  enqueue(op('orders', 'ord-8', { kind: 'orderStatus', rowId: 'ord-8', number: 88, from: 'delivering', to: 'shipped', shippedAt: '2026-12-05T03:00:00.000Z' }));
+  await waitFor(() => syncState().pending === 0, 'thao tác xung đột được xử lý xong');
+  check('S8: trạng thái trên máy chủ giữ nguyên "failed" của iPad', readServer().tables.orders['ord-8'].data.status === 'failed');
+  check('S8: thao tác xung đột KHÔNG vào danh sách lỗi', syncState().failed === 0 && syncState().error === null);
+  check('S8: có thông báo "Đơn #88 đã được máy khác đổi sang Giao không được"', /Đơn #88 đã được máy khác đổi sang Giao không được/.test(syncState().notice ?? ''));
+  // Thu tiền cũng canh: máy chủ đã paid=true, điện thoại cũ gửi from=false
+  enqueue(op('orders', 'ord-8', { kind: 'orderPaid', rowId: 'ord-8', number: 88, from: false, paid: true, method: 'cash', paidAt: '2026-12-05T03:05:00.000Z' }));
+  await waitFor(() => syncState().pending === 0, 'thao tác thu tiền xung đột được xử lý');
+  check('S8: xung đột thu tiền cũng có thông báo riêng', /Đơn #88: máy khác đã đổi trạng thái thu tiền/.test(syncState().notice ?? ''));
+  // Đường không xung đột vẫn chạy: ord-9 delivering → shipped
+  enqueue(op('orders', 'ord-9', { kind: 'orderStatus', rowId: 'ord-9', number: 89, from: 'delivering', to: 'shipped', shippedAt: '2026-12-05T03:10:00.000Z' }));
+  await waitFor(() => syncState().pending === 0, 'thao tác khớp trạng thái được áp dụng');
+  const o9 = readServer().tables.orders['ord-9'].data;
+  check('S8: trạng thái khớp thì đổi bình thường + ghi shippedAt', o9.status === 'shipped' && o9.shippedAt === '2026-12-05T03:10:00.000Z');
+} else if (scenario === 's9-settings') {
+  // S9 + D-h: vá từng khoá cài đặt — nhân viên ghi mốc in (prepPrintMarks) qua RPC
+  // được, các khoá khác trên máy chủ không bị đụng.
+  setNet({});
+  seedServer({ shop_settings: { 1: { id: 1, data: { shopName: 'Quán A', prepPrintMarks: null, fuelPriceAuto: { centsPerLitre: 200 } } } } });
+  await syncReady();
+  enqueue(op('shop_settings', 1, { kind: 'shopSetting', rowId: 1, key: 'prepPrintMarks', value: { '2026-12-01': { items: { 'Bánh cuốn': 10 } } }, fallbackData: { shopName: 'Quán A' } }));
+  await waitFor(() => syncState().pending === 0, 'ghi mốc in xong');
+  const data = readServer().tables.shop_settings[1].data;
+  check('S9: mốc in đã lên máy chủ', data.prepPrintMarks?.['2026-12-01']?.items?.['Bánh cuốn'] === 10);
+  check('D-h: khoá khác giữ nguyên (shopName, fuelPriceAuto của cron)', data.shopName === 'Quán A' && data.fuelPriceAuto?.centsPerLitre === 200);
+  check('S9: không lỗi', syncState().failed === 0 && syncState().error === null);
+} else if (scenario === 's9b-settings-missing') {
+  // A7: chưa có RPC (noRpc) và dòng cài đặt không tồn tại → ghi cả khối lùi về
+  // trúng 0 dòng → phải thành LỖI hiện cho người dùng, không nuốt im lặng như S9 cũ.
+  setNet({ noRpc: true });
+  seedServer({});
+  await syncReady();
+  enqueue(op('shop_settings', 1, { kind: 'shopSetting', rowId: 1, key: 'shopName', value: 'Quán B', fallbackData: { shopName: 'Quán B' } }));
+  await waitFor(() => syncState().failed === 1, 'lỗi 0 dòng được giữ lại');
+  check('A7: lỗi hiện rõ "Không lưu được cài đặt quán"', /Không lưu được cài đặt quán/.test(syncState().error ?? ''));
+} else if (scenario === 's10-fallback') {
+  // Chưa chạy SQL (noRpc): thao tác canh trạng thái lùi về patch_data như cách cũ
+  setNet({ noRpc: true });
+  seedServer({ orders: { 'ord-10': { id: 'ord-10', data: { status: 'pending', paid: false } } } });
+  await syncReady();
+  enqueue(op('orders', 'ord-10', { kind: 'orderStatus', rowId: 'ord-10', number: 90, from: 'pending', to: 'done', shippedAt: null }));
+  await waitFor(() => syncState().pending === 0, 'thao tác lùi cũ gửi xong');
+  check('chưa có RPC: trạng thái vẫn đổi bằng cách cũ', readServer().tables.orders['ord-10'].data.status === 'done');
+  check('chưa có RPC: không lỗi, không thông báo xung đột', syncState().failed === 0 && syncState().notice === null);
 } else {
   console.error(`Không rõ kịch bản: ${scenario}`);
   process.exit(2);

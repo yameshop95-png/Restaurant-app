@@ -1,5 +1,6 @@
 import useCloudList, { dataOf, shallowPatch } from './useCloudList';
 import { applyOrderEdit } from '../lib/orderEdit';
+import { runFromSpec } from '../lib/sync';
 import { supabase } from '../lib/supabase';
 
 // Đơn hàng lưu trên máy chủ, mọi máy đăng nhập đều thấy cùng một danh sách.
@@ -30,12 +31,51 @@ function write({ added, changed, removed }) {
   for (const [old, next] of changed) {
     const patch = shallowPatch(old, next, ['id', 'number']);
     if (!Object.keys(patch).length) continue;
-    ops.push({
-      rowId: next.id,
-      run: () => supabase.rpc('patch_data', { table_name: 'orders', row_id: next.id, patch }),
-      spec: { kind: 'rpc', name: 'patch_data', args: { table_name: 'orders', row_id: next.id, patch } },
-      onDone: () => {},
-    });
+    // A6 (issue #113): phần đổi TRẠNG THÁI và THU TIỀN đi qua thao tác có canh
+    // giá trị hiện tại trên máy chủ (spec orderStatus / orderPaid trong lib/sync):
+    // máy khác đã đổi trước thì thao tác này bị bỏ + báo, không đè lên (kịch bản
+    // S8: "Giao không được" ở iPad bị điện thoại mất sóng đè thành "Đã giao xong").
+    // Phần còn lại (món, khách, giờ...) giữ patch_data vá từng trường như cũ.
+    const rest = { ...patch };
+    let statusSpec = null;
+    let paidSpec = null;
+    if ('status' in rest) {
+      statusSpec = {
+        kind: 'orderStatus',
+        rowId: next.id,
+        number: next.number,
+        from: old.status,
+        to: next.status,
+        shippedAt: next.shippedAt ?? null,
+      };
+      delete rest.status;
+      delete rest.shippedAt;
+    }
+    if ('paid' in rest) {
+      paidSpec = {
+        kind: 'orderPaid',
+        rowId: next.id,
+        number: next.number,
+        from: old.paid ?? false,
+        paid: next.paid ?? false,
+        method: next.paymentMethod ?? null,
+        paidAt: next.paidAt ?? null,
+      };
+      delete rest.paid;
+      delete rest.paymentMethod;
+      delete rest.paidAt;
+    }
+    if (Object.keys(rest).length) {
+      ops.push({
+        rowId: next.id,
+        run: () => supabase.rpc('patch_data', { table_name: 'orders', row_id: next.id, patch: rest }),
+        spec: { kind: 'rpc', name: 'patch_data', args: { table_name: 'orders', row_id: next.id, patch: rest } },
+        onDone: () => {},
+      });
+    }
+    for (const spec of [statusSpec, paidSpec]) {
+      if (spec) ops.push({ rowId: next.id, run: runFromSpec(spec), spec, onDone: () => {} });
+    }
   }
   for (const o of removed) {
     ops.push({

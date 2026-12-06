@@ -1,13 +1,16 @@
-import { Bell, Check, CloudOff, Loader2, Menu, RefreshCw, TriangleAlert, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, CloudOff, Info, Loader2, Menu, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import useSyncStatus from '../hooks/useSyncStatus';
 import { requestResync } from '../lib/resync';
-import { clearError, retrySync } from '../lib/sync';
+import { clearError, clearNotice, retrySync } from '../lib/sync';
 import { NAV_ITEMS } from './navigation';
 
-// Trạng thái lưu lên máy chủ: chỉ hiện khi đang gửi, mất mạng hoặc bị từ chối
+// Trạng thái lưu lên máy chủ: chỉ hiện khi đang gửi, mất mạng, bị từ chối hoặc có thông báo xung đột
 function SyncBadge() {
-  const { pending, offline, error } = useSyncStatus();
+  const { pending, offline, error, notice } = useSyncStatus();
+  // A7 (issue #113): bấm vào dòng đỏ mở hộp có 2 nút rõ ràng — trước đây bấm vào
+  // là bỏ thay đổi luôn sau 1 chạm (D10), rất dễ bấm nhầm mất dữ liệu.
+  const [errorOpen, setErrorOpen] = useState(false);
   if (offline) {
     return (
       <button
@@ -20,14 +23,56 @@ function SyncBadge() {
   }
   if (error) {
     return (
-      <button
-        onClick={clearError}
-        className="flex max-w-[60vw] items-center gap-1.5 rounded-full bg-red-100 px-3 py-1.5 text-left text-xs font-semibold text-red-700"
-      >
-        <TriangleAlert size={15} className="shrink-0" />
-        <span className="truncate">Không lưu được: {error}</span>
-        <X size={14} className="shrink-0" />
-      </button>
+      <div className="relative">
+        <button
+          onClick={() => setErrorOpen((v) => !v)}
+          className="flex max-w-[60vw] items-center gap-1.5 rounded-full bg-red-100 px-3 py-1.5 text-left text-xs font-semibold text-red-700"
+        >
+          <TriangleAlert size={15} className="shrink-0" />
+          <span className="truncate">Không lưu được: {error}</span>
+          <ChevronDown size={14} className="shrink-0" />
+        </button>
+        {errorOpen && (
+          <div className="absolute right-0 top-full z-30 mt-2 w-72 rounded-2xl border border-red-200 bg-card p-3 shadow-xl">
+            <p className="text-xs font-semibold text-red-700">Có thay đổi chưa lưu được lên máy chủ.</p>
+            <p className="mt-1 break-words text-xs text-slate-500">{error}</p>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => {
+                  retrySync();
+                  setErrorOpen(false);
+                }}
+                className="flex-1 rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white"
+              >
+                Thử lại
+              </button>
+              <button
+                onClick={() => {
+                  if (window.confirm('Bỏ hẳn các thay đổi chưa lưu được? Phần thay đổi đó sẽ mất.')) {
+                    clearError();
+                    setErrorOpen(false);
+                  }
+                }}
+                className="flex-1 rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"
+              >
+                Bỏ thay đổi
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (notice) {
+    // A6: một thao tác bị bỏ vì máy khác đã đổi đơn trước — thông báo, không phải lỗi
+    return (
+      <span className="flex max-w-[60vw] items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-left text-xs font-semibold text-amber-800">
+        <Info size={15} className="shrink-0" />
+        <span className="truncate">{notice}</span>
+        <button onClick={clearNotice} aria-label="Đóng thông báo" className="shrink-0">
+          <X size={14} />
+        </button>
+      </span>
     );
   }
   if (pending) {
