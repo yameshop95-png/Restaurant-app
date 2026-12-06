@@ -64,6 +64,9 @@ export default function PrepPage({ orders, now, settings, onUpdateSettings }) {
             <p className="text-sm text-slate-500">
               {sheet.pendingCount} đơn chờ · {sheet.pickup} đến lấy · {sheet.delivery} giao · {sheet.portions} phần
             </p>
+            {sheet.unconfirmedCount > 0 && (
+              <p className="text-sm font-semibold text-amber-700">+{sheet.unconfirmedCount} chờ xác nhận</p>
+            )}
           </div>
           <button
             onClick={print}

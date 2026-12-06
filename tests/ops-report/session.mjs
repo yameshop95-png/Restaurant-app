@@ -107,12 +107,26 @@ const debtOrders = [
   mk({ id: 'debt-cancel', paid: false, status: 'cancelled', deliverAt: at(11, 1), createdAt: at(10, 30), customer: { name: 'Khách A', phone: '0400111222', address: '' } }),
 ];
 const debt = debtReport(debtOrders, NOW);
-check('Công nợ: 2 nhóm nợ, tổng 95', debt.groups.length === 2 && debt.totalDebt === 95);
+// A9 (audit 06/12, PR 3): Công nợ tính TỪ NGÀY GIAO và gồm MỌI đơn chưa thu —
+// đơn mới giao 2 ngày (Khách Mới, mặc định 10) cũng vào danh sách, chỉ chưa bị
+// gắn cờ quá hạn. Trước đây đơn < 7 ngày bị ẩn hẳn.
+check('Công nợ: 3 nhóm nợ (gồm cả đơn mới 2 ngày), tổng 105', debt.groups.length === 3 && debt.totalDebt === 105);
 check('Công nợ: SĐT có/không khoảng trắng gộp một khách (50 · 2 đơn · cũ nhất 16 ngày)',
   debt.groups[0].total === 50 && debt.groups[0].count === 2 && debt.groups[0].ageDays === 16);
 check('Công nợ: nút "Đã thu" sẽ đánh dấu đúng 2 đơn của khách A',
   JSON.stringify([...debt.groups[0].orderIds].sort()) === JSON.stringify(['debt-a1', 'debt-a2']));
-check('Công nợ: đơn mới 2 ngày / đã thu / đã huỷ đều không vào', debt.groups.every((g) => g.name !== 'Khách Mới'));
+check('Công nợ: đơn mới 2 ngày CÓ vào nhưng overdue = false; nhóm cũ > 7 ngày overdue = true',
+  debt.groups.find((g) => g.name === 'Khách Mới')?.overdue === false &&
+  debt.groups.find((g) => g.name === 'Khách Mới')?.ageDays === 2 &&
+  debt.groups[0].overdue === true);
+check('Công nợ: đơn đã thu / đã huỷ vẫn không vào', debt.groups.reduce((s, g) => s + g.count, 0) === 4);
+// Tuổi nợ tính từ NGÀY GIAO, không phải ngày tạo: tạo 20 ngày trước nhưng
+// giao 2 ngày trước → tuổi 2, chưa quá hạn
+const debtDeliveryDate = debtReport([
+  mk({ id: 'debt-dd', paid: false, deliverAt: at(11, 24), createdAt: at(11, 6), customer: { name: 'Khách DD', phone: '0400777666', address: '' } }),
+], NOW);
+check('Công nợ: tuổi nợ tính từ ngày giao (giao 24/11 → 2 ngày dù tạo 06/11)',
+  debtDeliveryDate.groups.length === 1 && debtDeliveryDate.groups[0].ageDays === 2 && debtDeliveryDate.groups[0].overdue === false);
 
 // ---------- Thẻ E: Xử lý đơn web ----------
 const webOrders = [
