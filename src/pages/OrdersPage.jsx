@@ -75,6 +75,13 @@ const FILTERS = [
 // toLocaleTimeString tạo bộ định dạng mới mỗi lần gọi (chậm trên iPhone); dùng chung một bộ
 const TIME_FMT = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
+const WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+// Chỉ ngày, không giờ — cho đơn "chưa hẹn giờ": giờ giữ chỗ không được hiện như giờ thật (F1)
+function formatDayOnly(iso) {
+  const d = new Date(iso);
+  return `${WEEKDAY_VI[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 function formatTime(iso, withDay = false) {
   const d = new Date(iso);
   const time = TIME_FMT.format(d);
@@ -161,7 +168,7 @@ function OrderRow({ order, selected, onSelect, batchLabel, flash }) {
             ) : (
               'Đến lấy'
             )}
-            {order.deliverAt ? ` · ${formatTime(order.deliverAt)}` : ''}
+            {order.deliverAt ? (order.timeTbd ? ` · ${formatDayOnly(order.deliverAt)} · chưa hẹn giờ` : ` · ${formatTime(order.deliverAt)}`) : ''}
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
@@ -341,11 +348,13 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
             >
               {order.type === 'delivery' ? (
                 <>
-                  <Truck size={16} className="shrink-0" /> Giao hàng {formatTime(order.deliverAt, true)}
+                  <Truck size={16} className="shrink-0" />{' '}
+                  {order.timeTbd ? `Giao ${formatDayOnly(order.deliverAt)} · chưa hẹn giờ` : `Giao hàng ${formatTime(order.deliverAt, true)}`}
                 </>
               ) : (
                 <>
-                  <ShoppingBag size={16} className="shrink-0" /> Đến lấy {formatTime(order.deliverAt, true)}
+                  <ShoppingBag size={16} className="shrink-0" />{' '}
+                  {order.timeTbd ? `Lấy ${formatDayOnly(order.deliverAt)} · chưa hẹn giờ` : `Đến lấy ${formatTime(order.deliverAt, true)}`}
                 </>
               )}
             </p>
@@ -379,10 +388,10 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       {/* Đơn còn chờ xử lý mà thiếu địa chỉ / giờ giao, hoặc có ngày mà chưa chốt giờ
           (timeTbd — A4): báo ngay từ bước xác nhận, kẻo tới lúc đi giao mới phát hiện.
           Chip "Chưa hẹn giờ" hiện cho CẢ 2 loại đơn. */}
-      {order.status === 'pending' &&
-        (order.timeTbd || (order.type === 'delivery' && (!order.customer?.address || !order.deliverAt))) && (
+      {((order.timeTbd && order.status !== 'shipped' && order.status !== 'cancelled') ||
+        (order.status === 'pending' && order.type === 'delivery' && (!order.customer?.address || !order.deliverAt))) && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {order.timeTbd && (
+            {order.timeTbd && order.status !== 'shipped' && order.status !== 'cancelled' && (
               <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Chưa hẹn giờ</span>
             )}
             {order.type === 'delivery' && !order.customer?.address && (
@@ -956,9 +965,14 @@ export default function OrdersPage({
       : [{ key: 'main', title: null, list: shown }];
   const displayList = sections.flatMap((s) => s.list);
   const selected = displayList.find((o) => o.id === selectedId) ?? displayList[0];
-  const displayedCount = sections.reduce((n, s) => n + s.list.length, 0);
-  const hasMore = displayedCount < visible.length;
-  const moreCount = visible.length - displayedCount;
+  // F2 (Claude audit PR #115): "Xem thêm" chỉ đếm phần bị `limit` cắt trong NHÓM
+  // CHÍNH — trước đây đếm cả nhóm tuần sau đang gập nên bấm nút mà không thêm được đơn nào
+  const moreCount = cookingView
+    ? weekSplit.current.length - restShown.length
+    : doneView
+      ? doneRestList.length - doneShown.length
+      : visible.length - shown.length;
+  const hasMore = moreCount > 0;
   const multiDay = batchPlan ? new Set(batchPlan.batches.map((b) => b.dayKey)).size > 1 : false;
 
   const filterLabel = (f) => (f.id === 'shipped' ? statusLabel('shipped', type) : f.label);
@@ -1095,6 +1109,11 @@ export default function OrdersPage({
                   }`}
                 >
                   {filterLabel(f)} <span className={active ? 'text-slate-300' : 'text-slate-400'}>{n}</span>
+                  {f.id === 'done' && counts?.pickupReady > 0 && (
+                    <span className={`ml-1.5 rounded-full px-2 py-0.5 text-xs font-bold ${active ? 'bg-emerald-400 text-emerald-950' : 'bg-emerald-100 text-emerald-700'}`}>
+                      {counts.pickupReady} chờ lấy
+                    </span>
+                  )}
                 </button>
               );
             })}

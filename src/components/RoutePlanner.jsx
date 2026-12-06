@@ -60,8 +60,10 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
   // ghi thêm ngày (xem slotOf trong lib/route) để khỏi lẫn với khung của hôm nay.
   const active = useMemo(() => orders.filter((o) => o.status === 'delivering'), [orders]);
   // planRoute cần giờ giao để chia khung giờ; đơn chưa có giờ giao xếp vào một nhóm riêng ở cuối
-  const plannable = useMemo(() => active.filter((o) => o.deliverAt), [active]);
-  const noTime = useMemo(() => active.filter((o) => !o.deliverAt), [active]);
+  // Đơn "chưa hẹn giờ" (timeTbd): giờ giữ chỗ không phải giờ hẹn — xếp vào nhóm
+  // chưa có giờ như đơn thiếu giờ, không tính trễ, không xếp theo giờ giữ chỗ (F1)
+  const plannable = useMemo(() => active.filter((o) => o.deliverAt && !o.timeTbd), [active]);
+  const noTime = useMemo(() => active.filter((o) => !o.deliverAt || o.timeTbd), [active]);
 
   // Đơn đã giao xong thuộc chuyến hôm nay: đơn giao hàng được bấm "Đã giao xong" trong
   // ngày hôm nay (theo mốc shippedAt). Đơn đã ship từ các ngày trước — kể cả đơn tồn
@@ -307,7 +309,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
               </p>
               <p className="truncate text-sm text-slate-600">
                 {shortAddress(order.customer?.address)}
-                {order.deliverAt ? (
+                {order.deliverAt && !order.timeTbd ? (
                   <span className="font-semibold text-blue-700"> · Giao {hhmm(order.deliverAt)}</span>
                 ) : (
                   <span> · Chưa có giờ giao</span>
@@ -511,7 +513,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
                         #{order.number} · {order.customer.name}
                       </p>
                       <p className="flex flex-wrap items-center gap-x-2 text-sm">
-                        {order.deliverAt ? (
+                        {order.deliverAt && !order.timeTbd ? (
                           <span className="font-semibold text-blue-700">Giao {hhmm(order.deliverAt)}</span>
                         ) : (
                           <span className="font-semibold text-amber-700">Chưa có giờ giao</span>

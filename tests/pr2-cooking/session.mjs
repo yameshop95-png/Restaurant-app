@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { batchDayLabel, splitCookingWeeks } from '../../src/lib/batches.js';
+import { dueInfo, upcomingOrders } from '../../src/lib/due.js';
 import { duplicateNumbers, findDuplicate } from '../../src/lib/duplicates.js';
 import { applyOrderEdit } from '../../src/lib/orderEdit.js';
 
@@ -74,7 +75,26 @@ check('A8: nhóm "Tuần sau (N)" gập được trong Chờ nấu', ordersSrc.i
 check('B5: nhóm "Chờ khách lấy (N)" ở mục Hoàn thành', ordersSrc.includes('Chờ khách lấy (${pickupReadyList.length})'));
 check('B6: điện thoại có nút mở tìm kiếm, hàng tìm kiếm thu gọn', ordersSrc.includes('setSearchOpen(true)') && ordersSrc.includes("lg:flex"));
 const appSrc = read('src/App.jsx');
-check('B4: tự in bill gồm cả đơn tay đang chờ xử lý', appSrc.includes("o.source !== 'web' && o.status === 'pending'"));
+check('B4: tự in bill gồm cả đơn tay đang chờ xử lý', appSrc.includes("o.source !== 'web' &&") && appSrc.includes("o.status === 'pending' &&"));
+
+// --- F1–F4 (Claude audit PR #115, vòng 1) ---
+{
+  const sat0710 = new Date(2026, 11, 5, 7, 10); // thứ Bảy 5/12, 07:10 — sau giờ giữ chỗ 07:00
+  const tbd = { status: 'pending', type: 'delivery', timeTbd: true, deliverAt: new Date(2026, 11, 5, 7, 0).toISOString() };
+  const real = { status: 'pending', type: 'delivery', deliverAt: new Date(2026, 11, 5, 7, 0).toISOString() };
+  check('F1: dueInfo đơn timeTbd sau giờ giữ chỗ → null (không báo trễ giả)', dueInfo(tbd, sat0710) === null);
+  check('F1: dueInfo đơn giờ thật vẫn báo trễ như cũ', dueInfo(real, sat0710)?.level === 'overdue');
+  check('F1: upcomingOrders loại đơn timeTbd, giữ đơn giờ thật', (() => { const u = upcomingOrders([tbd, real], sat0710, 60); return u.length === 1 && u[0] === real; })());
+  const routeSrc = read('src/components/RoutePlanner.jsx');
+  check('F1: lộ trình xếp đơn timeTbd vào nhóm chưa có giờ', routeSrc.includes('o.deliverAt && !o.timeTbd') && routeSrc.includes('!o.deliverAt || o.timeTbd'));
+  check('F1: thẻ đơn hiện ngày + "chưa hẹn giờ", không hiện giờ giữ chỗ', ordersSrc.includes('formatDayOnly(order.deliverAt)'));
+  check('F1: chip Chưa hẹn giờ sống cả khi đang nấu / chờ mang đi', ordersSrc.includes("order.timeTbd && order.status !== 'shipped'"));
+}
+check('F2: "Xem thêm" chỉ đếm phần bị limit cắt ở nhóm chính', ordersSrc.includes('weekSplit.current.length - restShown.length') && ordersSrc.includes('doneRestList.length - doneShown.length'));
+check('F3: counts có pickupReady (đến lấy + done)', appSrc.includes("pickupReady: orders.filter((o) => o.type !== 'delivery' && o.status === 'done')"));
+check('F3: chip Hoàn thành hiện số chờ lấy', ordersSrc.includes('counts?.pickupReady') && ordersSrc.includes('chờ lấy'));
+check('F3: dòng phụ ô Tổng quan thêm số chờ lấy (badge nav giữ = inboxAll theo D-a)', read('src/pages/HomePage.jsx').includes('pending.pickupReady'));
+check('F4: in đơn tay chặn đơn sổ giấy + luôn đòi < 1 ngày', appSrc.includes('!isLegacyOrder(o)'));
 
 console.log(`\nKẾT QUẢ: ${pass} đạt, ${fail} trượt`);
 console.log(fail ? 'CÓ TEST TRƯỢT' : 'TẤT CẢ PASS');

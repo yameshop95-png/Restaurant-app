@@ -117,7 +117,9 @@ const pageSrc = readFileSync(path.join(process.cwd(), 'src/pages/OrdersPage.jsx'
 check('Không còn cờ highlightType — làm nổi áp dụng mọi danh sách', !pageSrc.includes('highlightType'));
 check('OrderRow + OrderCard đều có lớp chữ cam đậm cho Giao hàng', (pageSrc.match(/font-bold text-orange-600/g) ?? []).length >= 2);
 check('Dòng gọn có icon xe tải cạnh chữ Giao hàng', pageSrc.includes('<Truck size={14}'));
-check('Thẻ đơn hiện đủ chữ "Giao hàng" kèm giờ', pageSrc.includes('Giao hàng {formatTime(order.deliverAt, true)}'));
+// F1 (audit PR #115): dòng giờ thành điều kiện — đơn giờ thật vẫn "Giao hàng {giờ}",
+// đơn timeTbd hiện ngày + "chưa hẹn giờ" (xem test:pr2)
+check('Thẻ đơn hiện đủ chữ "Giao hàng" kèm giờ (đơn giờ thật)', pageSrc.includes('Giao hàng ${formatTime(order.deliverAt, true)}'));
 
 console.log(`\nKẾT QUẢ: ${pass} đạt, ${fail} trượt`);
 process.exit(fail ? 1 : 0);
