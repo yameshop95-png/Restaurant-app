@@ -33,7 +33,8 @@
     "test:legacy": "node tests/legacy-order/run.mjs",
     "test:weekfilter": "node tests/week-filter/run.mjs",
     "test:menusort": "node tests/menu-sort/run.mjs",
-    "test:prepweek": "node tests/prep-week/run.mjs"
+    "test:prepweek": "node tests/prep-week/run.mjs",
+    "test:signal": "node tests/signal-routing/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

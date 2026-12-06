@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Globe, X } from 'lucide-react';
 import { ORDER_TYPES } from '../lib/orderStatus';
 
@@ -8,22 +7,19 @@ const hhmm = (iso) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 };
 
-// Thông báo nổi ở đầu màn hình khi khách vừa đặt đơn qua website
+// Thông báo đơn web mới, nằm trong khung xếp chồng chung ở App (cùng cột với
+// cảnh báo máy in — A10/C4 audit 06/12). KHÔNG tự tắt sau 10 phút như trước
+// (A1): đơn chưa ai nhận thì thông báo còn đó, và App tự hiện lại định kỳ trong
+// giờ mở quán. Bấm vào thẻ = ĐÃ NHẬN đơn + mở đúng thẻ đơn ở Chờ xử lý (B1).
 export default function OnlineOrderAlert({ alerts, onOpen, onDismiss }) {
-  useEffect(() => {
-    if (!alerts.length) return undefined;
-    const timer = setTimeout(() => onDismiss(alerts[0].id), 10 * 60000);
-    return () => clearTimeout(timer);
-  }, [alerts, onDismiss]);
-
   if (!alerts.length) return null;
   return (
-    <div className="fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top))] z-40 flex flex-col items-center gap-2 px-4 lg:pl-72">
+    <>
       {alerts.slice(0, 3).map((o) => (
         <div
           key={o.id}
           role="alert"
-          className="staff-float flex w-full max-w-md items-center gap-3 rounded-2xl border border-blue-500 bg-card py-2.5 pl-4 pr-2"
+          className="staff-float pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border border-blue-500 bg-card py-2.5 pl-4 pr-2"
         >
           <Globe size={20} className="shrink-0 text-blue-500" />
           <button onClick={() => onOpen(o)} className="min-w-0 flex-1 text-left">
@@ -31,7 +27,7 @@ export default function OnlineOrderAlert({ alerts, onOpen, onDismiss }) {
               Đơn online mới #{o.number} · {o.customer?.name}
             </span>
             <span className="block text-xs text-slate-500">
-              {ORDER_TYPES[o.type === 'delivery' ? 'delivery' : 'pickup'].label} {o.deliverAt ? hhmm(o.deliverAt) : ''} · bấm để xem và tắt chuông
+              {ORDER_TYPES[o.type === 'delivery' ? 'delivery' : 'pickup'].label} {o.deliverAt ? hhmm(o.deliverAt) : ''} · bấm để nhận đơn và mở đúng thẻ đơn
             </span>
           </button>
           <button onClick={() => onDismiss(o.id)} className="shrink-0 rounded-lg p-2 text-slate-500 active:bg-slate-100" aria-label="Đóng thông báo">
@@ -39,6 +35,6 @@ export default function OnlineOrderAlert({ alerts, onOpen, onDismiss }) {
           </button>
         </div>
       ))}
-    </div>
+    </>
   );
 }

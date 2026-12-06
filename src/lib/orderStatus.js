@@ -30,12 +30,25 @@ export function isShippedToday(o, now = new Date()) {
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
 }
 
-// Đơn web đã xác nhận (confirmedAt) nhưng chưa ai nhắn tin xác nhận cho khách
-// (chưa có messagedAt) — vd xác nhận trên PC không có SMS. Thẻ đơn gắn chip
-// "Chưa nhắn khách" để máy khác (điện thoại có SIM) nhắn bù; gửi/copy tin xác
-// nhận ở bất cứ máy nào cũng ghi messagedAt và chip tự mất trên mọi máy.
+// Đơn web đã xác nhận (confirmedAt) nhưng chưa ai nhắn cho khách (chưa có
+// messagedAt, chưa tick bỏ qua) — vd xác nhận trên PC không có SMS. Thẻ đơn gắn
+// chip "Chưa nhắn khách" để máy khác (điện thoại có SIM) nhắn bù; gửi/copy tin ở
+// bất cứ máy nào cũng ghi messagedAt và chip tự mất trên mọi máy.
+// Audit 06/12 (A3): chip sống qua MỌI trạng thái (nấu xong, đã giao…) cho tới khi
+// nhắn hoặc bỏ qua, chỉ trừ đơn đã huỷ — trước đây chip mất ngay khi đơn rời
+// "Chờ xử lý" nên tin "Đơn đã xong" gần như không bao giờ nhắn được.
 export const needsCustomerMessage = (o) =>
-  o?.source === 'web' && o?.status === 'pending' && !!o?.confirmedAt && !o?.messagedAt && !o?.messageSkippedAt;
+  o?.source === 'web' && !!o?.confirmedAt && o?.status !== 'cancelled' && !o?.messagedAt && !o?.messageSkippedAt;
+
+// Đơn web còn "chưa nhận": đang chờ xử lý, chưa ai bấm Nhận đơn (chưa có
+// receivedAt) và còn mới trong 7 ngày. Dùng chung cho thông báo nổi lúc đơn
+// đến VÀ vòng nhắc lại định kỳ ở App (audit 06/12 A1; tách thành hàm dùng
+// chung khi sửa R1 của PR #114 để hai nơi không lệch nhau).
+export const isUnhandledWebOrder = (o, nowMs = Date.now()) =>
+  o?.source === 'web' &&
+  o?.status === 'pending' &&
+  !o?.receivedAt &&
+  nowMs - new Date(o?.createdAt).getTime() < 7 * 86400000;
 
 // Bước trước của từng trạng thái, dùng cho nút "quay lại" trên thẻ đơn.
 // Riêng "shipped": đơn giao hàng quay về "delivering", đơn đến lấy quay về "done" —
