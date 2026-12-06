@@ -865,6 +865,15 @@ export default function OrdersPage({
   // A3: còn bao nhiêu đơn đã xác nhận mà chưa ai nhắn cho khách (chip trên thẻ sống
   // tới khi nhắn — xem needsCustomerMessage); hiện một dòng nhỏ trên điện thoại.
   const unmessagedCount = useMemo(() => orders.filter(needsCustomerMessage).length, [orders]);
+  // F3: số đơn đến lấy đã nấu xong đang chờ khách lấy, cho nhãn phụ trên chip
+  // "Hoàn thành". Trang Đơn hàng đếm trên TOÀN BỘ đơn (dù đang chọn tab loại nào);
+  // trang khoá loại (Đơn ship) đếm theo ofType nên luôn 0 ở đó. (G1 — Claude audit
+  // PR #115 vòng 2: bản trước đọc counts.pickupReady trong khi OrdersPage không hề
+  // nhận prop counts — mở tab Đơn hàng là sập; số ở App counts chỉ dùng cho Tổng quan.)
+  const pickupReadyCount = useMemo(
+    () => (fixedType ? ofType : orders).filter((o) => o.type !== 'delivery' && o.status === 'done').length,
+    [orders, ofType, fixedType],
+  );
   const capped = searching || filter !== 'pending';
   const shown = capped ? visible.slice(0, limit) : visible;
 
@@ -1109,9 +1118,9 @@ export default function OrdersPage({
                   }`}
                 >
                   {filterLabel(f)} <span className={active ? 'text-slate-300' : 'text-slate-400'}>{n}</span>
-                  {f.id === 'done' && counts?.pickupReady > 0 && (
+                  {f.id === 'done' && pickupReadyCount > 0 && (
                     <span className={`ml-1.5 rounded-full px-2 py-0.5 text-xs font-bold ${active ? 'bg-emerald-400 text-emerald-950' : 'bg-emerald-100 text-emerald-700'}`}>
-                      {counts.pickupReady} chờ lấy
+                      {pickupReadyCount} chờ lấy
                     </span>
                   )}
                 </button>

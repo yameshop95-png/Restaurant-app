@@ -5,6 +5,9 @@
 // B4 tự in bill đơn tay. Kiểm hàm thật + khoá nguồn các điểm nối.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { renderToString } from 'react-dom/server';
+import OrdersPage from '../../src/pages/OrdersPage.jsx';
 import { batchDayLabel, splitCookingWeeks } from '../../src/lib/batches.js';
 import { dueInfo, upcomingOrders } from '../../src/lib/due.js';
 import { duplicateNumbers, findDuplicate } from '../../src/lib/duplicates.js';
@@ -92,9 +95,35 @@ check('B4: tự in bill gồm cả đơn tay đang chờ xử lý', appSrc.inclu
 }
 check('F2: "Xem thêm" chỉ đếm phần bị limit cắt ở nhóm chính', ordersSrc.includes('weekSplit.current.length - restShown.length') && ordersSrc.includes('doneRestList.length - doneShown.length'));
 check('F3: counts có pickupReady (đến lấy + done)', appSrc.includes("pickupReady: orders.filter((o) => o.type !== 'delivery' && o.status === 'done')"));
-check('F3: chip Hoàn thành hiện số chờ lấy', ordersSrc.includes('counts?.pickupReady') && ordersSrc.includes('chờ lấy'));
+check('F3: chip Hoàn thành hiện số chờ lấy', ordersSrc.includes('pickupReadyCount') && ordersSrc.includes('chờ lấy'));
+check('G1: OrdersPage không còn đọc biến counts không tồn tại', !ordersSrc.includes('counts?.pickupReady') && !ordersSrc.includes('{counts.pickupReady}'));
 check('F3: dòng phụ ô Tổng quan thêm số chờ lấy (badge nav giữ = inboxAll theo D-a)', read('src/pages/HomePage.jsx').includes('pending.pickupReady'));
 check('F4: in đơn tay chặn đơn sổ giấy + luôn đòi < 1 ngày', appSrc.includes('!isLegacyOrder(o)'));
+
+// --- G1 (Claude audit vòng 2): render thật trang Đơn hàng — bắt lỗi sập trang
+// dạng ReferenceError mà khoá nguồn không thấy (bản F3 đầu đọc counts.pickupReady
+// trong khi OrdersPage không nhận prop counts) ---
+{
+  const noop = () => {};
+  const smokeOrders = [
+    { id: 'p1', number: 201, type: 'pickup', status: 'done', paid: false, customer: { name: 'Khách Lấy', phone: '0400000001', address: '' }, items: [{ name: 'Bánh cuốn', price: 16, qty: 1 }], shippingFee: 0, discount: 0, createdAt: '2026-12-05T00:00:00.000Z', deliverAt: '2026-12-05T01:00:00.000Z' },
+    { id: 'p2', number: 202, type: 'pickup', status: 'pending', paid: false, customer: { name: 'Khách Chờ', phone: '', address: '' }, items: [{ name: 'Giò Lụa', price: 13, qty: 1 }], shippingFee: 0, discount: 0, createdAt: '2026-12-05T00:30:00.000Z', deliverAt: null },
+  ];
+  let smokeHtml = '';
+  let renderError = '';
+  try {
+    smokeHtml = renderToString(
+      React.createElement(OrdersPage, {
+        orders: smokeOrders, customers: [], menu: [], settings: {}, now: new Date(2026, 11, 5, 9, 0),
+        onAddOrder: noop, onUpdateOrder: noop, onSetStatus: noop, onSetPaid: noop, onMarkStep: noop, onPatchOrder: noop,
+      }),
+    ).replace(/<!-- -->/g, '');
+  } catch (e) {
+    renderError = e.message;
+  }
+  check(`G1: trang Đơn hàng render không sập${renderError ? ` (lỗi: ${renderError})` : ''}`, smokeHtml.includes('Hoàn thành'));
+  check('G1/F3: chip Hoàn thành hiện "1 chờ lấy" khi có đơn đến lấy đã nấu xong', smokeHtml.includes('1 chờ lấy'));
+}
 
 console.log(`\nKẾT QUẢ: ${pass} đạt, ${fail} trượt`);
 console.log(fail ? 'CÓ TEST TRƯỢT' : 'TẤT CẢ PASS');

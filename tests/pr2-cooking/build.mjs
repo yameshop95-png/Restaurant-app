@@ -16,13 +16,14 @@ await build({
   outfile: path.join(outdir, 'session.cjs'),
   logLevel: 'warning',
   jsx: 'automatic',
+  define: { 'import.meta.env': '{}' },
   plugins: [
     {
       name: 'stubs',
       setup(b) {
         b.onResolve({ filter: /hooks\/useCustomers$/ }, () => ({ path: path.join(here, 'stub-useCustomers.mjs') }));
         b.onResolve({ filter: /hooks\/useInventory$/ }, () => ({ path: path.join(here, 'stub-useInventory.mjs') }));
-        b.onResolve({ filter: /lib\/supabase$/ }, () => ({ path: path.join(here, 'stub-supabase.mjs') }));
+        b.onResolve({ filter: /supabase(\.js)?$/ }, (args) => (args.path.includes('@supabase') ? undefined : { path: path.join(here, 'stub-supabase.mjs') }));
       },
     },
   ],
