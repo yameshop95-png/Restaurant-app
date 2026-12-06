@@ -1,0 +1,93 @@
+// Test PR 6 (issue #113) — Bố cục và dữ liệu còn lại: C1, C2, C3, C5, C6,
+// D-d, D-g, D-j, D-k, E4 + 2 nit mang sang từ PR 4.
+// Kiểm hàm thật ở tầng lib (phoneKey, sellingWeek, currentRun, prep,
+// summarize, matchZone, duplicates.customerKey) + khoá nguồn cho phần CSS/UI.
+process.env.TZ = 'Australia/Melbourne';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { phoneKey } from '../../src/lib/phoneKey.js';
+import { customerKey } from '../../src/lib/duplicates.js';
+import { primarySaturday, saturdayLabel, sellingSaturdays } from '../../src/lib/sellingWeek.js';
+import { currentRun, runSaturdayOf } from '../../src/lib/currentRun.js';
+import { prepSellingRuns } from '../../src/lib/prep.js';
+import { summarize } from '../../src/lib/stats.js';
+import { matchZone } from '../../src/lib/shippingZones.js';
+
+let pass = 0;
+let fail = 0;
+const check = (name, ok) => {
+  if (ok) { pass += 1; console.log(`  ✓ ${name}`); }
+  else { fail += 1; console.log(`  ✗ ${name}`); }
+};
+const read = (rel) => readFileSync(path.join(process.cwd(), rel), 'utf8');
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// --- D-g: phoneKey dùng chung -------------------------------------------
+check('phoneKey: "+61 412 345 678" → 0412345678', phoneKey('+61 412 345 678') === '0412345678');
+check('phoneKey: "61412345678" → 0412345678', phoneKey('61412345678') === '0412345678');
+check('phoneKey: "0061 412 345 678" → 0412345678', phoneKey('0061 412 345 678') === '0412345678');
+check('phoneKey: "0412 345 678" giữ nguyên', phoneKey('0412 345 678') === '0412345678');
+check('phoneKey: "(04) 1234-5678" lột ký tự lạ', phoneKey('(04) 1234-5678') === '0412345678');
+check('phoneKey: rỗng/null → ""', phoneKey('') === '' && phoneKey(null) === '');
+check('phoneKey: số bàn +61 2 … → 02…', phoneKey('+61 2 1234 5678') === '0212345678');
+check(
+  'D-g: duplicates.customerKey gộp +61 với 0',
+  customerKey({ customer: { phone: '+61 412 345 678' } }) === customerKey({ customer: { phone: '0412 345 678' } }),
+);
+check('D-g: useCustomers dùng phoneKey chung', read('src/hooks/useCustomers.js').includes("from '../lib/phoneKey'"));
+check('D-g: duplicates dùng phoneKey chung', read('src/lib/duplicates.js').includes("from './phoneKey.js'"));
+const phoneSql = read('sql/phone_key.sql');
+check('D-g: sql/phone_key.sql có hàm phone_key + mirror 61→0', phoneSql.includes('phone_key') && phoneSql.includes("like '61%'"));
+check('D-g: sql/phone_key.sql có truy vấn CHỈ ĐỌC liệt kê khách trùng (comment, không tự gộp)', phoneSql.includes('CHỈ ĐỌC') && phoneSql.includes('having count(*) > 1'));
+
+// --- D-d: helper tuần bán dùng chung --------------------------------------
+const MON = new Date(2026, 10, 30, 9); // Thứ 2 30/11/2026
+const SAT = new Date(2026, 11, 5, 9); // Thứ 7 05/12/2026
+const SUN = new Date(2026, 11, 6, 9); // Chủ nhật 06/12/2026
+check('D-d: Thứ 2 → 1 đợt current, thứ Bảy 05/12', sellingSaturdays(MON).length === 1 && sellingSaturdays(MON)[0].kind === 'current' && ymd(sellingSaturdays(MON)[0].saturday) === '2026-12-05');
+check('D-d: Thứ 7 → 1 đợt current cùng thứ Bảy đó', sellingSaturdays(SAT).length === 1 && ymd(sellingSaturdays(SAT)[0].saturday) === '2026-12-05');
+const sunRuns = sellingSaturdays(SUN);
+check('D-d: Chủ nhật → CẢ HAI đợt (vừa xong 05/12 + tới 12/12)', sunRuns.length === 2 && sunRuns[0].kind === 'just-finished' && ymd(sunRuns[0].saturday) === '2026-12-05' && sunRuns[1].kind === 'next' && ymd(sunRuns[1].saturday) === '2026-12-12');
+check('D-d: nhãn Chủ nhật ghi rõ ngày cả hai đợt', sunRuns[0].label.includes('05/12') && sunRuns[1].label.includes('12/12'));
+check('D-d: primarySaturday(Chủ nhật) = thứ Bảy tới 12/12', ymd(primarySaturday(SUN)) === '2026-12-12');
+check('D-d: runSaturdayOf dùng helper chung (CN → 12/12, T7 → 05/12)', ymd(runSaturdayOf(SUN)) === '2026-12-12' && ymd(runSaturdayOf(SAT)) === '2026-12-05');
+check('D-d: currentRun(Chủ nhật) trả runs đủ 2 đợt', currentRun([], SUN).runs.length === 2);
+check('D-d: currentRun(Thứ 7) trả runs 1 đợt', currentRun([], SAT).runs.length === 1);
+check('D-d: summarize().sellingRuns — CN 2 đợt, T7 1 đợt', summarize([], SUN).sellingRuns.length === 2 && summarize([], SAT).sellingRuns.length === 1);
+const prepRuns = prepSellingRuns(SUN);
+check('D-d: prepSellingRuns(Chủ nhật) có khoá tuần 2026-11-30 + 2026-12-07', prepRuns.length === 2 && prepRuns[0].weekKey === '2026-11-30' && prepRuns[1].weekKey === '2026-12-07');
+check('D-d: saturdayLabel có ngày/tháng', saturdayLabel(SAT) === 'Thứ 7 05/12');
+
+// --- D-j: matchZone bỏ dấu + quy ước doanh thu ----------------------------
+check('D-j: matchZone khớp tên khu có dấu ("Wodongà")', matchZone('12 Smith St, Wodongà VIC 3690')?.id === 'wodonga');
+check('D-j: matchZone địa chỉ thường vẫn đúng', matchZone('500 Dean St, Albury NSW 2640')?.id === 'albury');
+const zoneSql = read('sql/match_zone.sql');
+check('D-j: sql/match_zone.sql bỏ dấu bằng translate như JS', zoneSql.includes('translate(') && zoneSql.includes('match_zone'));
+check('D-j: quy ước doanh thu tuần đã ghi ở summarize (chưa xác nhận + giao không được VẪN tính)', read('src/lib/stats.js').includes('QUY ƯỚC DOANH THU TUẦN'));
+
+// --- 2 nit của PR 4 --------------------------------------------------------
+const ordersSrc = read('src/pages/OrdersPage.jsx');
+check('Nit 1: OrdersPage gọi dueInfo kèm webOrdering', ordersSrc.includes('dueInfo(order, now, webOrdering)'));
+check('Nit 1: OrderCard nhận webOrdering từ settings ở mọi chỗ render', (ordersSrc.match(/webOrdering=\{settings\?\.webOrdering \?\? null\}/g) ?? []).length >= 2);
+const opsSrc = read('src/lib/opsReport.js');
+check('Nit 2: opsReport gọi planRouteByArea kèm webOrdering', opsSrc.includes('planRouteByArea(runOrders, geo, start, now, { homeSide, webOrdering })'));
+check('Nit 2: OpsCards truyền webOrdering vào deliveryReport', read('src/components/OpsCards.jsx').includes('webOrdering: settings?.webOrdering ?? null'));
+
+// --- C1/C2/C3/C5/C6: khoá cấu trúc UI --------------------------------------
+check('C1: cột phải OrdersPage là khung cuộn riêng (max-h + overflow-y-auto)', ordersSrc.includes('max-h-[calc(100dvh-6rem)] overflow-y-auto') && ordersSrc.includes('data-split-detail'));
+check('C1: đầu thẻ + hàng nút dính trong thẻ', ordersSrc.includes('data-card-header') && ordersSrc.includes('data-card-actions'));
+const sidebarSrc = read('src/components/Sidebar.jsx');
+check('C2: Sidebar cuộn cả khối + mục gọn py-2.5 + 2 banner nối thành 1 khối', sidebarSrc.includes('flex-col overflow-y-auto') && sidebarSrc.includes('px-4 py-2.5') && sidebarSrc.includes('rounded-b-xl'));
+const routeSrc = read('src/components/RoutePlanner.jsx');
+check('C3: link điểm dừng có min-h-11 (≥4 chỗ)', (routeSrc.match(/min-h-11/g) ?? []).length >= 4);
+check('C3: nút "Đã giao xong" rộng cả hàng', routeSrc.includes('order-last flex min-h-11 w-full'));
+const uiSrc = read('src/site/ui.jsx');
+check('C5: MessengerButton nâng lên cả ở checkout (không còn loại trừ checkout)', !uiSrc.includes("route.name !== 'checkout' && dishes.some") && uiSrc.includes('const cartShown = mounted && dishes.some'));
+check('C5: ẩn "Đặt món" khi đang ở trang Đặt món', uiSrc.includes("route.name !== 'checkout' && ("));
+const homeSrc = read('src/pages/HomePage.jsx');
+check('C6: chú thích donut bỏ truncate (cho xuống dòng)', !homeSrc.includes('flex-1 truncate'));
+check('D-k: handover đã sửa summarize theo saleDate + RoutePlanner PR #59 + routeMode PR #117', (() => { const h = read('docs/james-handover.md'); return h.includes('saleDate') && h.includes('PR #59 bỏ hẳn') && h.includes("settings.routeMode"); })());
+check('E4: report-tabs ghim đồng hồ (PinnedDate)', read('tests/report-tabs/session.mjs').includes('PinnedDate'));
+
+console.log(`\nPR6: ${pass} pass, ${fail} fail`);
+process.exit(fail ? 1 : 0);

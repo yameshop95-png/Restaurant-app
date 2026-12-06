@@ -15,6 +15,26 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import ReportPage from '../../src/pages/ReportPage.jsx';
 
+// E4 (issue #113, PR 6): GHIM ĐỒNG HỒ cho suite này. Fixture dưới đây là
+// đơn tháng 11/2026, trong khi ReportPage mặc định mở kỳ theo NGÀY THẬT
+// (new Date()) — từ 1/12 lịch thật sang tháng 12 nên kỳ mặc định rỗng và
+// 3 mục trượt (bảng món 2 hàng + thẻ ngôn ngữ). Ghim Date ở đây (trước mọi
+// lần render; ReportPage chỉ đọc Date lúc render, không lúc nạp module)
+// về Thứ Bảy 21/11/2026 12:00 — cùng tháng với fixture. Cách ghim: thay
+// global Date bằng lớp con trả mốc cố định cho `new Date()` / `Date.now()`,
+// còn `new Date(...)` có tham số giữ nguyên hành vi.
+const RealDate = Date;
+const FIXED_NOW = new RealDate(2026, 10, 21, 12, 0, 0).getTime();
+class PinnedDate extends RealDate {
+  constructor(...args) {
+    super(...(args.length === 0 ? [FIXED_NOW] : args));
+  }
+  static now() {
+    return FIXED_NOW;
+  }
+}
+globalThis.Date = PinnedDate;
+
 let failures = 0;
 const check = (label, cond) => {
   console.log(`${cond ? 'ok' : 'FAIL'} - ${label}`);
