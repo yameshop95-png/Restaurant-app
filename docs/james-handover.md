@@ -2,7 +2,7 @@
 
 > File này do **James** (trợ lý của Paul trên Muse) duy trì trong repo để **Claude** nắm được
 > những gì James đã làm, quyết định nào đã chốt, và việc gì còn mở — tránh làm trùng hoặc mâu thuẫn nhau.
-> Cập nhật lần cuối: 4/12/2026 (sau PR #112)
+> Cập nhật lần cuối: 6/12/2026 (sau PR #114)
 > Quy ước chung: kiểm tra main mới nhất trước khi làm (hai bên làm song song);
 > thay đổi của James đi qua PR nháp (build + test đạt), **báo Paul trước; Paul OK mới merge** — Paul đã
 > chốt lại quy ước này tối 21/11 (câu "tự merge luôn" cùng tối đã được anh rút lại, đừng dùng).
@@ -58,6 +58,7 @@
 | #110 | **Chờ xử lý / Chờ nấu lọc theo TUẦN thay vì theo ngày** (Paul, 4/12; PR chồng trên #109, đã đổi base về main khi gộp): module mới `src/lib/dateFilter.js` — `matchesDate` (logic cũ chuyển nguyên vẹn từ OrdersPage, trả boolean chặt) + `matchesDateInWeek` (đơn khớp khi ngày tạo HOẶC ngày giao cùng tuần Thứ 2 → Chủ nhật với ngày được chọn, dùng `weekKeyOf` của lib/prep — cùng định nghĩa "đợt" với Phiếu làm hàng/Báo cáo). OrdersPage chọn hàm theo mục: pending/cooking → tuần, còn lại → ngày; nhãn kết quả ở hai trạm hiện "· tuần Thứ 7 DD/MM" (`weekLabel`). Test mới `test:weekfilter` 17 mục (ghim TZ Australia/Melbourne) | `67eb4ef` |
 | #111 | **Sửa lỗi đổi loại đơn không lưu** (Paul phát hiện ở đơn #93, 4/12): PR #104 thêm nút đổi loại vào form Sửa đơn và form gửi `type: activeType`, nhưng `updateOrder` ở `src/hooks/useOrders.js` liệt kê tay các trường ghi xuống — **thiếu `type`** — nên từ 2/12 đổi loại xong bấm Lưu, đơn vẫn giữ loại cũ (phí/địa chỉ đổi theo nên nhìn như đã lưu; test của #104 chỉ khoá phía form). Sửa: hàm thuần mới `applyOrderEdit` ở `src/lib/orderEdit.js` ghi đủ trường kể cả type (thiếu type thì giữ loại cũ; giữ nguyên số đơn/trạng thái/thanh toán/geo), `updateOrder` dùng đúng hàm này. `test:typeswitch` 16 → 24 mục, kiểm hàm trực tiếp bằng dữ liệu đơn #93. Đơn #93 đã được James đổi thẳng trong dữ liệu sang Đến lấy theo lệnh Paul sau khi gộp | `a1ca2f2` |
 | #112 | Đơn ship mặc định chế độ Theo giờ (ưu tiên giờ giao → tối ưu quãng đường; máy đã chọn Theo khu vực thì giữ) | Merge f6bb44b |
+| #114 | **PR 1 của issue #113 (audit toàn app 06/12) — Tín hiệu dẫn đúng đơn**: A1+B1 bấm thông báo đơn web = ghi `receivedAt` + mở Đơn hàng → Chờ xử lý, cuộn tới và tô thẻ đơn (`focusOrderId`), bỏ tự tắt 10 phút, nhắc lại mỗi 12 phút trong giờ mở quán 05:00–21:30 (hằng số `REMIND_*` đầu `App.jsx`; R1 sau audit: `ordersRef` + deps `[ordersReady]`, hàm chung `isUnhandledWebOrder` ở `orderStatus.js`); A2+B2 Chờ xử lý gộp 2 loại đơn như Chờ nấu (pool + tìm kiếm), tab loại chỉ còn ở mục đã xong; A3 chip "Chưa nhắn khách" sống mọi trạng thái trừ huỷ (`needsCustomerMessage` bỏ điều kiện pending), nút Nhắn khách cho mọi đơn chưa huỷ, dòng "Chưa nhắn khách: N đơn" trên điện thoại; A10+C4 một khung xếp chồng chung (thông báo đơn trên, cảnh báo in dưới); D-a ô Tổng quan = `inboxAll`/`deliveryAction` (+ dòng phụ `inboxPickup`/`inboxDelivery`); D-b Sidebar mở đúng trạm của đơn gấp nhất. Test mới `test:signal` (41). Claude audit 2 vòng: ĐẠT (comment 7456037589) | `c8a0ac4` |
 
 ## 2. PR đã đóng KHÔNG merge
 
