@@ -1,12 +1,38 @@
 import { Fragment, useMemo, useState } from 'react';
-import { AlarmClock, Check, Clock, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
+import { AlarmClock, Banknote, Check, Clock, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
 import { dueInfo, formatDue } from '../lib/due';
 import { cachedGeocode, currentPosition, directionsUrl, geocode, routeSegments } from '../lib/geo';
 import { geoRecordFor, storedGeoOf } from '../lib/orderGeo';
-import { isShippedToday } from '../lib/orderStatus';
+import { isShippedToday, PAYMENT_METHODS } from '../lib/orderStatus';
 import { mapsUrl, routeText, shareText } from '../lib/shareOrder';
 import { CROSS_HOUR, estimateRunMinutes, formatMinutes, planRoute, planRouteByArea, sideOf, SLOT_OPTIONS } from '../lib/route';
-import { formatMoney, orderTotal } from '../lib/stats';
+import { formatMoney, orderTotal, unpaidSummary } from '../lib/stats';
+
+// Bộ chọn cách trả khi bấm "Đã thu" — cùng PAYMENT_METHODS và cùng cách ghi
+// (onSetPaid(id, true, method)) như nút "Đã thanh toán" trên thẻ đơn ở
+// OrdersPage. Thu tiền là cờ `paid` RIÊNG, không gộp vào "Đã giao xong" (A9+B3).
+function PayChooser({ order, onSetPaid, onClose }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <span className="text-sm font-semibold text-slate-600">Khách trả bằng:</span>
+      {PAYMENT_METHODS.map((m) => (
+        <button
+          key={m.id}
+          onClick={() => {
+            onSetPaid?.(order.id, true, m.id);
+            onClose();
+          }}
+          className="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-white active:bg-emerald-600"
+        >
+          {m.label}
+        </button>
+      ))}
+      <button onClick={onClose} className="px-1.5 py-1.5 text-sm text-slate-500">
+        Huỷ
+      </button>
+    </span>
+  );
+}
 
 const pad = (n) => String(n).padStart(2, '0');
 // Địa chỉ rút gọn còn suburb: lấy đoạn cuối sau dấu phẩy, bỏ bang + postcode
@@ -26,7 +52,10 @@ const hhmm = (iso) => {
 // xem ghi chú ở `active` bên dưới.)
 
 // Lộ trình giao cho các đơn đang đi giao (trạng thái "Đang giao"): đơn của hôm nay và đơn tồn từ hôm trước
-export default function RoutePlanner({ orders, now, settings, onSetStatus, onStoreGeo }) {
+export default function RoutePlanner({ orders, now, settings, onSetStatus, onSetPaid, onStoreGeo }) {
+  // Đơn đang mở bộ chọn cách trả cho nút "Đã thu" (tại điểm dừng hoặc ở khối
+  // "Đã giao hôm nay"); null = không đơn nào
+  const [choosingPayId, setChoosingPayId] = useState(null);
   const [start, setStart] = useState(null); // { lat, lng, label, kind: 'gps' | 'shop' }
   const [slotMinutes, setSlotMinutes] = useState(30);
   // 'time': ưu tiên khung giờ giao trước, trong khung tối ưu quãng đường (mặc định,
@@ -75,7 +104,13 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
     [orders, now]
   );
   const runPaidTotal = shippedRun.filter((o) => o.paid).reduce((s, o) => s + orderTotal(o), 0);
-  const runUnpaidTotal = shippedRun.filter((o) => !o.paid).reduce((s, o) => s + orderTotal(o), 0);
+  // Chưa thu của chuyến hôm nay qua hàm dùng chung, kỳ 'trip' (đã giao xong hôm
+  // nay theo shippedAt — D-c), chỉ đơn giao hàng như shippedRun ở trên.
+  const runUnpaid = useMemo(
+    () => unpaidSummary(orders.filter((o) => o.type === 'delivery'), 'trip', now),
+    [orders, now],
+  );
+  const runUnpaidTotal = runUnpaid.total;
 
   // Toạ độ ưu tiên bản đã LƯU TRÊN ĐƠN (mọi máy dùng chung, xem lib/orderGeo.js);
   // đơn chưa có thì tạm đọc cache của máy như trước. Địa chỉ chưa tra thì chưa có.
@@ -202,6 +237,45 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
           Chưa thu <b className="text-red-600">{formatMoney(runUnpaidTotal)}</b>
         </p>
       )}
+    </section>
+  );
+
+  // Đơn đã giao xong HÔM NAY (shippedRun): liệt kê ngay dưới ô tiến độ để đơn
+  // nào chưa thu thì bấm "Đã thu" tại đây — nút RIÊNG cạnh thông tin đơn, mở bộ
+  // chọn cách trả như trên thẻ đơn (A9+B3). Đơn đã thu chỉ hiện nhãn, không nút.
+  const shippedSection = shippedRun.length > 0 && (
+    <section className="overflow-hidden rounded-3xl border border-slate-200 bg-card shadow-sm">
+      <h3 className="flex items-center gap-2 bg-slate-100 px-4 py-3 font-bold text-slate-800">
+        <Check size={17} /> Đã giao hôm nay ({shippedRun.length})
+      </h3>
+      <ul className="divide-y divide-slate-100">
+        {shippedRun.map((order) => (
+          <li key={order.id} className="space-y-2 px-4 py-3">
+            <p className="font-bold text-slate-900">
+              #{order.number} · {order.customer?.name || 'Khách'}
+            </p>
+            <p className="text-sm text-slate-500">
+              {formatMoney(orderTotal(order))}
+              {order.paid ? (
+                <span className="font-semibold text-emerald-600"> · đã thu tiền</span>
+              ) : (
+                <span className="font-semibold text-red-600"> · chưa thu tiền</span>
+              )}
+            </p>
+            {!order.paid &&
+              (choosingPayId === order.id ? (
+                <PayChooser order={order} onSetPaid={onSetPaid} onClose={() => setChoosingPayId(null)} />
+              ) : (
+                <button
+                  onClick={() => setChoosingPayId(order.id)}
+                  className="flex items-center gap-1 rounded-lg border border-emerald-500 px-3 py-1.5 text-sm font-semibold text-emerald-700 active:bg-emerald-50"
+                >
+                  <Banknote size={14} /> Đã thu
+                </button>
+              ))}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 
@@ -341,6 +415,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
       <div className="space-y-4">
         {readySection}
         {runSummary}
+        {shippedSection}
         <p className="rounded-3xl bg-card px-5 py-12 text-center text-slate-400">
           {ready.length > 0
             ? 'Chưa có đơn nào đang giao — bấm “Đã mang đi” ở khối phía trên là đơn lên lộ trình'
@@ -357,6 +432,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
     <div className="space-y-4">
       {readySection}
       {runSummary}
+      {shippedSection}
       {active.length === 0 && (
         <section className="rounded-3xl border border-slate-200 bg-card p-4 text-sm leading-relaxed text-slate-600 shadow-sm">
           Chưa có đơn nào đang giao. Đơn nấu xong hiện ở khối <b className="text-slate-800">“Nấu xong, chờ mang đi”</b>{' '}
@@ -587,6 +663,20 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSto
                     >
                       <Check size={14} /> Đã giao xong
                     </button>
+                    {/* Thu tiền NGAY tại điểm dừng khi khách trả lúc nhận hàng:
+                        nút "Đã thu" RIÊNG, cạnh nhưng không gộp vào "Đã giao
+                        xong" — bấm giao xong không hề đụng cờ paid (A9+B3) */}
+                    {!order.paid && choosingPayId !== order.id && (
+                      <button
+                        onClick={() => setChoosingPayId(order.id)}
+                        className="flex items-center gap-1 rounded-lg border border-emerald-500 px-3 py-1.5 text-sm font-semibold text-emerald-700 active:bg-emerald-50"
+                      >
+                        <Banknote size={14} /> Đã thu
+                      </button>
+                    )}
+                    {!order.paid && choosingPayId === order.id && (
+                      <PayChooser order={order} onSetPaid={onSetPaid} onClose={() => setChoosingPayId(null)} />
+                    )}
                     <button
                       onClick={() =>
                         window.confirm(`Đơn #${order.number} giao không được (khách vắng, sai địa chỉ…)?`) &&
