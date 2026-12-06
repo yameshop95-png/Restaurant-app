@@ -202,10 +202,10 @@ function DishThumb({ name }) {
   return <img src={photo} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
 }
 
-function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash }) {
+function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash, webOrdering = null }) {
   const status = STATUS[order.status];
   const cancelled = order.status === 'cancelled';
-  const due = dueInfo(order, now);
+  const due = dueInfo(order, now, webOrdering);
   const [shareMsg, setShareMsg] = useState(null);
   // Bấm "Đã thanh toán" thì hỏi khách trả bằng gì
   const [choosingPay, setChoosingPay] = useState(false);
@@ -236,7 +236,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
           <AlarmClock size={18} className="shrink-0" /> {formatDue(due)}
         </p>
       )}
-      <div className="flex items-start justify-between gap-3">
+      <div data-card-header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-start justify-between gap-3 bg-card px-4 pb-2 pt-4">
         <div className="min-w-0">
           <p className="text-lg font-bold text-slate-900">
             #{order.number}
@@ -505,7 +505,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       )}
 
       {(order.status === 'done' || order.status === 'delivering') && (
-        <div className="mt-3 flex gap-2">
+        <div data-card-actions className="sticky -bottom-4 z-10 -mx-4 -mb-4 mt-3 flex gap-2 bg-card px-4 pb-4 pt-2">
           <button
             onClick={() =>
               onSetStatus(order.id, order.status === 'done' && order.type === 'delivery' ? 'delivering' : 'shipped')
@@ -1265,7 +1265,7 @@ export default function OrdersPage({
                         </div>
                       ))}
                     </div>
-                    <ul className="sticky top-20">
+                    <ul data-split-detail className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto">
                       <OrderCard
                         key={selected.id}
                         order={selected}
@@ -1274,6 +1274,7 @@ export default function OrdersPage({
                       shopName={settings.shopName}
                       shopAddress={settings.shopAddress}
                       mapsApp={settings.mapsApp}
+                      webOrdering={settings?.webOrdering ?? null}
                       onEdit={setEditing}
                       onSetStatus={onSetStatus}
                       onSetPaid={onSetPaid}
@@ -1317,6 +1318,7 @@ export default function OrdersPage({
                             shopName={settings.shopName}
                             shopAddress={settings.shopAddress}
                             mapsApp={settings.mapsApp}
+                            webOrdering={settings?.webOrdering ?? null}
                             onEdit={setEditing}
                             onSetStatus={onSetStatus}
                             onSetPaid={onSetPaid}

@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { sendPrepSheet } from '../lib/printQueue';
-import { prepDelta, prepSheet, prepWeeks, weekKeyOf, withPrintMark } from '../lib/prep';
+import { prepDelta, prepSellingRuns, prepSheet, prepWeeks, weekKeyOf, withPrintMark } from '../lib/prep';
 
 // Phiếu làm hàng: chọn tuần bán, xem tổng phần mỗi món phải làm trong cả tuần và in ra máy ở quán.
 // Mỗi lần in thành công, app lưu MỐC tổng đã in của tuần đó (trên cài đặt quán, mọi máy đều thấy);
 // đơn vào sau mốc làm tổng tăng thì hiện mục "Danh sách thêm" = phần tăng thêm để bếp làm bổ sung.
 export default function PrepPage({ orders, now, settings, onUpdateSettings }) {
   const weeks = useMemo(() => prepWeeks(orders, now), [orders, now]);
+  // D-d: Chủ nhật hiện cả đợt vừa xong lẫn đợt tới (helper dùng chung)
+  const sellingRuns = useMemo(() => prepSellingRuns(now), [now]);
   const [chosen, setChosen] = useState(null);
   const key = weeks.some((w) => w.key === chosen) ? chosen : weeks[0]?.key;
   const sheet = useMemo(() => (key ? prepSheet(orders, key, now) : null), [orders, key, now]);
@@ -42,6 +44,11 @@ export default function PrepPage({ orders, now, settings, onUpdateSettings }) {
 
   return (
     <div className="staff-stagger mx-auto max-w-2xl space-y-5 pb-24">
+      {sellingRuns.length > 1 && (
+        <p className="rounded-2xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700">
+          Hôm nay là Chủ nhật: {sellingRuns.map((r) => r.label).join(' · ')} — chọn tab tuần để xem từng đợt.
+        </p>
+      )}
       <div data-no-swipe className="flex gap-2 overflow-x-auto">
         {weeks.map((w) => (
           <button
