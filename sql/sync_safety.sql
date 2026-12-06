@@ -52,7 +52,11 @@ returns jsonb language plpgsql set search_path to '' as $$
 declare
   cur boolean;
 begin
-  select (data ->> 'paid')::boolean into cur from public.orders where id = p_id;
+  -- Đơn rất cũ / dữ liệu chuyển từ trước có thể KHÔNG có trường paid: coi như
+  -- chưa thu (coalesce về false) — khớp cách app gửi from = old.paid ?? false.
+  -- Thiếu coalesce thì cur = null, luôn trả conflict, đơn không bao giờ thu được
+  -- tiền (Claude bắt được khi soát PR #118 trên Postgres thật).
+  select coalesce((data ->> 'paid')::boolean, false) into cur from public.orders where id = p_id;
   if not found then
     return jsonb_build_object('ok', false, 'missing', true);
   end if;

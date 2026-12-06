@@ -154,6 +154,17 @@ if (scenario === 's1-close-offline') {
   await waitFor(() => syncState().pending === 0, 'thao tác khớp trạng thái được áp dụng');
   const o9 = readServer().tables.orders['ord-9'].data;
   check('S8: trạng thái khớp thì đổi bình thường + ghi shippedAt', o9.status === 'shipped' && o9.shippedAt === '2026-12-05T03:10:00.000Z');
+} else if (scenario === 's8b-nopaid') {
+  // P1 (Claude soát PR #118): đơn KHÔNG có trường paid (đơn rất cũ) — app gửi
+  // from=false; RPC phải coi thiếu = chưa thu (coalesce), không trả conflict.
+  setNet({});
+  seedServer({ orders: { 'ord-11': { id: 'ord-11', data: { status: 'shipped' } } } });
+  await syncReady();
+  enqueue(op('orders', 'ord-11', { kind: 'orderPaid', rowId: 'ord-11', number: 91, from: false, paid: true, method: 'cash', paidAt: '2026-12-05T04:00:00.000Z' }));
+  await waitFor(() => syncState().pending === 0, 'thu tiền đơn không có trường paid');
+  const o = readServer().tables.orders['ord-11'].data;
+  check('P1: đơn không có paid vẫn thu được tiền', o.paid === true && o.paymentMethod === 'cash');
+  check('P1: không thông báo xung đột oan', syncState().notice === null && syncState().failed === 0);
 } else if (scenario === 's9-settings') {
   // S9 + D-h: vá từng khoá cài đặt — nhân viên ghi mốc in (prepPrintMarks) qua RPC
   // được, các khoá khác trên máy chủ không bị đụng.
