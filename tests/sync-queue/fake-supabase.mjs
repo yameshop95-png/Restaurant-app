@@ -25,6 +25,10 @@ const denied = (what) => ({ data: null, error: { code: '42501', message: `permis
 
 // Giống hệt src/lib/supabase.js
 export const isNetworkError = (error) => !error?.code || /fetch|network|timeout|load failed/i.test(error.message ?? '');
+export const isMissingFunctionError = (error) =>
+  error?.code === 'PGRST202' ||
+  error?.code === '42883' ||
+  /could not find the function|function .* does not exist/i.test(error?.message ?? '');
 
 class Query {
   constructor(table, action, payload) {
@@ -60,9 +64,11 @@ class Query {
       return { data: null, error: null };
     }
     if (this.action === 'update') {
-      if (t[this.idValue]) Object.assign(t[this.idValue], JSON.parse(JSON.stringify(this.payload)));
+      const matched = Boolean(t[this.idValue]);
+      if (matched) Object.assign(t[this.idValue], JSON.parse(JSON.stringify(this.payload)));
       writeDb(db);
-      return { data: null, error: null };
+      // Có .select() thì trả các dòng đã ghi (rỗng = 0 dòng, A7 dựa vào đây)
+      return { data: this.wantSelect ? (matched ? [{ ...t[this.idValue] }] : []) : null, error: null };
     }
     return { data: null, error: null };
   }
@@ -78,6 +84,32 @@ function rpcExec(name, args) {
     if (row) Object.assign(row.data, JSON.parse(JSON.stringify(args.patch)));
     writeDb(db);
     return { data: null, error: null };
+  }
+  // PR 5 (issue #113): 3 RPC của sql/sync_safety.sql — chép đúng ngữ nghĩa SQL.
+  // net.noRpc = true giả lập Paul chưa chạy file SQL → trả 42883 như Postgres thật.
+  if (name === 'set_order_status' || name === 'set_order_paid' || name === 'patch_shop_setting') {
+    if (net().noRpc) return { data: null, error: { code: '42883', message: `function ${name} does not exist` } };
+    if (name === 'patch_shop_setting') {
+      const row = (db.tables.shop_settings ??= {})[1];
+      if (!row) return { data: null, error: { message: 'Không tìm thấy dòng cài đặt quán' } };
+      row.data = { ...row.data, [args.p_key]: JSON.parse(JSON.stringify(args.p_value)) };
+      writeDb(db);
+      return { data: { ok: true }, error: null };
+    }
+    const row = db.tables.orders?.[args.p_id];
+    if (!row) return { data: { ok: false, missing: true }, error: null };
+    if (name === 'set_order_status') {
+      const cur = row.data.status;
+      if (cur !== args.p_from) return { data: { ok: false, conflict: true, current: cur }, error: null };
+      Object.assign(row.data, { status: args.p_to, shippedAt: args.p_shipped_at ?? null });
+      writeDb(db);
+      return { data: { ok: true, current: args.p_to }, error: null };
+    }
+    const curPaid = row.data.paid ?? false;
+    if (curPaid !== args.p_from) return { data: { ok: false, conflict: true, current: curPaid }, error: null };
+    Object.assign(row.data, { paid: args.p_paid, paymentMethod: args.p_method ?? null, paidAt: args.p_paid_at ?? null });
+    writeDb(db);
+    return { data: { ok: true, current: args.p_paid }, error: null };
   }
   if (name === 'set_menu_available') {
     const row = db.tables.menu_items?.[args.item_id];

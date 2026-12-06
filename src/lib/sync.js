@@ -5,7 +5,7 @@
 // để dựng lại lệnh gửi sau khi mở lại app — các hàm write trong hooks/use* đều gắn spec khi tạo thao tác.
 // Thao tác bị máy chủ từ chối (không phải lỗi mạng) được giữ lại trong danh sách lỗi đã lưu bền:
 // bấm "Thử lại" (retrySync) để gửi lại, bấm bỏ qua (clearError) là chấp nhận bỏ hẳn.
-import { isNetworkError, supabase } from './supabase';
+import { isMissingFunctionError, isNetworkError, supabase } from './supabase';
 import { syncCacheGet, syncCacheSet } from './listCache';
 
 const QUEUE_KEY = 'queue';
@@ -25,6 +25,58 @@ export function runSpec(spec) {
       return supabase.from(spec.table).update(spec.values).eq('id', spec.rowId);
     case 'rpc':
       return supabase.rpc(spec.name, spec.args);
+    // A6 (issue #113): đổi trạng thái / thu tiền có canh giá trị hiện tại trên máy chủ
+    // (RPC set_order_status / set_order_paid). Chưa có RPC (Paul chưa chạy
+    // sql/sync_safety.sql) thì lùi về patch_data như cách ghi cũ — app chạy được
+    // cả trước và sau khi chạy SQL.
+    case 'orderStatus': {
+      const patch = { status: spec.to, shippedAt: spec.shippedAt ?? null };
+      return (async () => {
+        const r = await supabase.rpc('set_order_status', {
+          p_id: spec.rowId,
+          p_from: spec.from,
+          p_to: spec.to,
+          p_shipped_at: spec.shippedAt ?? null,
+        });
+        if (r?.error && isMissingFunctionError(r.error)) {
+          return supabase.rpc('patch_data', { table_name: 'orders', row_id: spec.rowId, patch });
+        }
+        return r;
+      })();
+    }
+    case 'orderPaid': {
+      const patch = { paid: spec.paid, paymentMethod: spec.method ?? null, paidAt: spec.paidAt ?? null };
+      return (async () => {
+        const r = await supabase.rpc('set_order_paid', {
+          p_id: spec.rowId,
+          p_from: spec.from,
+          p_paid: spec.paid,
+          p_method: spec.method ?? null,
+          p_paid_at: spec.paidAt ?? null,
+        });
+        if (r?.error && isMissingFunctionError(r.error)) {
+          return supabase.rpc('patch_data', { table_name: 'orders', row_id: spec.rowId, patch });
+        }
+        return r;
+      })();
+    }
+    // D-h + A7: vá từng khoá cài đặt quán qua RPC patch_shop_setting (nhân viên
+    // cũng ghi được khoá prepPrintMarks). Chưa có RPC thì lùi về ghi cả khối như
+    // cũ, nhưng có .select(): 0 dòng bị ghi = lỗi (trước đây nuốt im lặng — S9).
+    case 'shopSetting': {
+      return (async () => {
+        const r = await supabase.rpc('patch_shop_setting', { p_key: spec.key, p_value: spec.value ?? null });
+        if (r?.error && isMissingFunctionError(r.error)) {
+          const q = await supabase.from('shop_settings').update({ data: spec.fallbackData }).eq('id', spec.rowId).select('id');
+          if (!q?.error && Array.isArray(q.data) && q.data.length === 0) {
+            // Phải có code: lỗi không code bị isNetworkError coi là lỗi mạng (giữ hàng đợi mãi)
+            return { error: { code: 'ZERO_ROWS', message: 'Không lưu được cài đặt quán (máy chủ không ghi được dòng nào)' } };
+          }
+          return q;
+        }
+        return r;
+      })();
+    }
     default:
       return Promise.resolve({ error: { message: `Không rõ loại thao tác: ${spec?.kind ?? 'trống'}` } });
   }
@@ -37,6 +89,7 @@ let failedOps = []; // { table, rowId, spec, error, at } — bị từ chối, g
 let running = false;
 let offlineError = null; // lỗi mạng đang chặn hàng đợi
 let lastError = null; // lỗi không thử lại được (sai quyền...), hiện cho người dùng
+let lastNotice = null; // thông báo xung đột A6: thao tác bị bỏ vì máy khác đã đổi trước (không phải lỗi)
 let refetchAfterDrain = false; // có thao tác khôi phục từ lần chạy trước: gửi xong thì báo tải lại cho khớp máy chủ
 const listeners = new Set();
 const drainListeners = new Set();
@@ -87,8 +140,34 @@ const restorePromise = (async () => {
 export const syncReady = () => restorePromise;
 
 export function syncState() {
-  return { pending: queue.length, offline: Boolean(offlineError), error: lastError, failed: failedOps.length };
+  return { pending: queue.length, offline: Boolean(offlineError), error: lastError, failed: failedOps.length, notice: lastNotice };
 }
+
+// A6: máy chủ trả conflict (trạng thái / thu tiền trên máy chủ khác giá trị máy
+// này tưởng) → bỏ thao tác, báo cho người dùng biết máy khác đã đổi sang gì.
+const STATUS_LABEL_VI = {
+  pending: 'Chờ xử lý',
+  done: 'Đã nấu xong',
+  delivering: 'Đang giao',
+  shipped: 'Đã giao xong',
+  failed: 'Giao không được',
+  cancelled: 'Đã huỷ',
+};
+function conflictNoticeOf(spec, data) {
+  if (!data?.conflict) return null;
+  if (spec?.kind === 'orderStatus') {
+    return `Đơn #${spec.number ?? ''} đã được máy khác đổi sang ${STATUS_LABEL_VI[data.current] ?? data.current}`;
+  }
+  if (spec?.kind === 'orderPaid') {
+    return `Đơn #${spec.number ?? ''}: máy khác đã đổi trạng thái thu tiền`;
+  }
+  return null;
+}
+
+export const clearNotice = () => {
+  lastNotice = null;
+  emit();
+};
 
 export function subscribeSync(fn) {
   listeners.add(fn);
@@ -153,7 +232,15 @@ async function pump() {
         persistFailed();
       }
     } else {
-      op.onDone?.(result.data);
+      const notice = conflictNoticeOf(op.spec, result.data);
+      if (notice) {
+        // Xung đột A6: thao tác bị bỏ có chủ đích, không phải lỗi — báo một dòng
+        // và tải lại cho khớp trạng thái thật trên máy chủ.
+        lastNotice = notice;
+        refetchAfterDrain = true;
+      } else {
+        op.onDone?.(result.data);
+      }
     }
     emit();
   }

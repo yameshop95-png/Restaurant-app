@@ -1,4 +1,4 @@
-import useCloudList, { dataOf } from './useCloudList';
+import useCloudList, { dataOf, shallowPatch } from './useCloudList';
 import { supabase } from '../lib/supabase';
 import { normalizeText } from '../lib/text';
 
@@ -39,12 +39,25 @@ const fromRow = (row) => ({ ...row.data, id: row.id });
 
 function write({ added, changed, removed }) {
   const ops = [];
-  const rows = [...added, ...changed.map(([, c]) => c)].map((c) => ({ id: c.id, data: dataOf(c) }));
+  // D-i (issue #113): khách MỚI thì upsert cả bản ghi; khách đã có thì chỉ vá
+  // từng trường đổi qua patch_data như đơn hàng — không ghi đè cả bản ghi
+  // (tránh đè mất trường máy khác vừa sửa, ví dụ đồng ý nhận tin).
+  const rows = added.map((c) => ({ id: c.id, data: dataOf(c) }));
   if (rows.length) {
     ops.push({
       rowId: rows.length === 1 ? rows[0].id : undefined,
       run: () => supabase.from('customers').upsert(rows),
       spec: { kind: 'upsert', table: 'customers', rows },
+      onDone: () => {},
+    });
+  }
+  for (const [old, next] of changed) {
+    const patch = shallowPatch(old, next, ['id']);
+    if (!Object.keys(patch).length) continue;
+    ops.push({
+      rowId: next.id,
+      run: () => supabase.rpc('patch_data', { table_name: 'customers', row_id: next.id, patch }),
+      spec: { kind: 'rpc', name: 'patch_data', args: { table_name: 'customers', row_id: next.id, patch } },
       onDone: () => {},
     });
   }
@@ -64,6 +77,11 @@ export default function useCustomers() {
 
   const saveCustomer = (customer) =>
     setCustomers((prev) => mergeInto(prev, [{ ...customer, lastOrderAt: new Date().toISOString() }]));
+
+  // D-i: lưu thông tin khách KHÔNG đụng lastOrderAt — dùng khi SỬA đơn (sửa đơn
+  // không phải một lần đặt hàng mới, không được đẩy khách lên đầu danh sách
+  // "khách gần đây"). Khách chưa có trong danh bạ thì thêm mới với lastOrderAt trống.
+  const saveCustomerQuiet = (customer) => setCustomers((prev) => mergeInto(prev, [{ ...customer }]));
 
   // Trả về số khách được thêm mới sau khi gộp, để báo cho người dùng.
   const importCustomers = (list) => {
@@ -92,7 +110,7 @@ export default function useCustomers() {
 
   const deleteCustomer = (id) => setCustomers((prev) => prev.filter((c) => c.id !== id));
 
-  return { customers, ready, saveCustomer, importCustomers, updateCustomer, deleteCustomer };
+  return { customers, ready, saveCustomer, saveCustomerQuiet, importCustomers, updateCustomer, deleteCustomer };
 }
 
 export const sameCustomer = (a, b) => customerKey(a) === customerKey(b);

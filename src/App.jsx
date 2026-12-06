@@ -120,7 +120,7 @@ function Shop({ account, onLogout }) {
     setPaid,
     importOrders,
   } = useOrders(account);
-  const { customers, saveCustomer, importCustomers, updateCustomer, deleteCustomer } = useCustomers();
+  const { customers, saveCustomer, saveCustomerQuiet, importCustomers, updateCustomer, deleteCustomer } = useCustomers();
   const { menu, addItem, updateItem, deleteItem, moveItem, importMenu } = useMenu();
 
   // Mọi thay đổi trạng thái / thanh toán đều có "Hoàn tác" trong vài giây, phòng bấm nhầm
@@ -320,7 +320,9 @@ function Shop({ account, onLogout }) {
   const editOrder = (id, order) => {
     const prev = orders.find((o) => o.id === id);
     updateOrder(id, order);
-    rememberCustomer(order.customer);
+    // D-i (issue #113): sửa đơn KHÔNG cập nhật lastOrderAt của khách (chỉ tạo
+    // đơn mới mới tính là một lần đặt hàng) — vẫn lưu tên / SĐT / địa chỉ mới.
+    if (order.customer.phone) saveCustomerQuiet(order.customer);
     // Sửa món / số lượng / phí: hỏi in lại bill để bếp và khách có bill đúng
     const sig = (o) => JSON.stringify([o?.items, o?.shippingFee ?? 0, o?.discount ?? 0]);
     if (prev && sig(prev) !== sig(order) && window.confirm(`Đơn #${prev.number} đã đổi món. In lại bill?`)) {

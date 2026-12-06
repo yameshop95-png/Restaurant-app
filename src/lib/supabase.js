@@ -11,3 +11,10 @@ export const supabase = createClient(URL, KEY, {
 
 // Lỗi mạng (mất sóng, máy chủ không trả lời) thì thử lại được; lỗi có mã từ database (sai quyền...) thì không.
 export const isNetworkError = (error) => !error?.code || /fetch|network|timeout|load failed/i.test(error.message ?? '');
+
+// Lỗi "hàm RPC chưa tồn tại" (Paul chưa chạy file SQL bổ sung): các thao tác có
+// bản lùi (xem lib/sync.js) tự quay về cách ghi cũ khi gặp lỗi này.
+export const isMissingFunctionError = (error) =>
+  error?.code === 'PGRST202' ||
+  error?.code === '42883' ||
+  /could not find the function|function .* does not exist/i.test(error?.message ?? '');
