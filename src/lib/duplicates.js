@@ -1,5 +1,6 @@
 // Cảnh báo đơn trùng: hai nhân viên cùng nhập một đơn, hoặc khách vừa đặt web vừa gọi điện.
 import { normalizeText } from './text.js';
+import { weekKeyOf } from './prep.js';
 
 // Khách: SĐT (≥ 8 chữ số) nếu có, không thì tên đã bỏ dấu.
 // Export để thẻ Công nợ (lib/opsReport) gộp nợ theo đúng cùng một khoá khách.
@@ -9,22 +10,22 @@ export const customerKey = (o) => {
   const name = normalizeText(o.customer?.name ?? '').trim();
   return name ? `n${name}` : '';
 };
-const dayOf = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-};
+// Tuần bán của đơn (Thứ 2 → Chủ nhật chứa ngày giao; chưa có ngày giao thì theo
+// ngày tạo) — cùng định nghĩa tuần với Phiếu làm hàng (lib/prep).
+// A4 (audit 06/12): kiểm trùng theo TUẦN, không theo ngày — trước đây đơn dời
+// sang ngày khác trong cùng tuần bán là hết bị so trùng (S4/S12).
+const weekOf = (o) => weekKeyOf(new Date(o?.deliverAt ?? o?.createdAt ?? Date.now()));
 const itemsSig = (o) =>
   (o.items ?? [])
     .map((i) => `${normalizeText(i.name ?? '')}x${i.qty}`)
     .sort()
     .join('|');
 
-// Đơn khác (chưa huỷ) của cùng khách, cùng ngày lấy / giao. sameItems: chỉ tính khi món giống hệt.
+// Đơn khác (chưa huỷ) của cùng khách, cùng tuần bán. sameItems: chỉ tính khi món giống hệt.
 export function findDuplicate(order, orders, { excludeId, sameItems = false } = {}) {
   const key = customerKey(order);
   if (!key) return null;
-  const day = dayOf(order.deliverAt);
+  const week = weekOf(order);
   const sig = sameItems ? itemsSig(order) : null;
   return (
     orders.find(
@@ -33,20 +34,20 @@ export function findDuplicate(order, orders, { excludeId, sameItems = false } = 
         o.id !== order.id &&
         o.status !== 'cancelled' &&
         customerKey(o) === key &&
-        dayOf(o.deliverAt) === day &&
+        weekOf(o) === week &&
         (!sameItems || itemsSig(o) === sig),
     ) ?? null
   );
 }
 
-// Map orderId → số đơn trùng (cùng khách, cùng ngày, món giống hệt) để gắn chip trên thẻ đơn
+// Map orderId → số đơn trùng (cùng khách, cùng tuần bán, món giống hệt) để gắn chip trên thẻ đơn
 export function duplicateNumbers(orders) {
   const groups = new Map();
   for (const o of orders) {
     if (o.status === 'cancelled') continue;
     const key = customerKey(o);
     if (!key) continue;
-    const g = `${key}|${dayOf(o.deliverAt)}|${itemsSig(o)}`;
+    const g = `${key}|${weekOf(o)}|${itemsSig(o)}`;
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(o);
   }

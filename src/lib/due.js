@@ -5,7 +5,9 @@ const ACTIVE = new Set(['pending', 'done']);
 
 // null: chưa cần lo · { level: 'soon', minutes } còn ≤ 30 phút · { level: 'overdue', minutes } đã trễ
 export function dueInfo(order, now) {
-  if (!order.deliverAt || !ACTIVE.has(order.status)) return null;
+  // Đơn "chưa hẹn giờ" (timeTbd): giờ trong deliverAt chỉ là giờ giữ chỗ theo
+  // ngày — không bao giờ báo trễ/sắp tới giờ vì nó (F1, Claude audit PR #115)
+  if (!order.deliverAt || order.timeTbd || !ACTIVE.has(order.status)) return null;
   const minutes = Math.round((new Date(order.deliverAt) - now) / 60000);
   if (minutes < 0) return { level: 'overdue', minutes: -minutes };
   if (minutes <= SOON_MINUTES) return { level: 'soon', minutes };
@@ -22,7 +24,7 @@ export function formatDue({ level, minutes }) {
 export function upcomingOrders(orders, now, withinMinutes = 60) {
   const limit = now.getTime() + withinMinutes * 60000;
   return orders
-    .filter((o) => o.deliverAt && ACTIVE.has(o.status) && new Date(o.deliverAt).getTime() <= limit)
+    .filter((o) => o.deliverAt && !o.timeTbd && ACTIVE.has(o.status) && new Date(o.deliverAt).getTime() <= limit)
     .sort((a, b) => a.deliverAt.localeCompare(b.deliverAt));
 }
 

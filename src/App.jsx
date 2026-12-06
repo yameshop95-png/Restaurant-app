@@ -23,6 +23,7 @@ import { alertBeep, dueInfo, unlockAudio, upcomingOrders } from './lib/due';
 import { sendToShopPrinter } from './lib/printQueue';
 import { isUnhandledWebOrder, paymentLabel, statusLabel } from './lib/orderStatus';
 import { isCookingOrder } from './lib/batches';
+import { isLegacyOrder } from './lib/legacyOrder';
 import {
   HomePage,
   OrdersPage,
@@ -198,18 +199,28 @@ function Shop({ account, onLogout }) {
     const unhandled = (o) => isUnhandledWebOrder(o);
     const first = !seenOrders.current;
     if (first) seenOrders.current = new Set();
-    const fresh = orders.filter((o) => !seenOrders.current.has(o.id) && unhandled(o));
+    const freshAll = orders.filter((o) => !seenOrders.current.has(o.id));
+    const fresh = freshAll.filter((o) => unhandled(o));
     orders.forEach((o) => seenOrders.current.add(o.id));
-    if (!fresh.length) return;
-    alertBeep();
-    setOnlineAlerts((list) => [...fresh.filter((o) => !list.some((a) => a.id === o.id)), ...list]);
-    // Máy được bật "Tự in bill": đơn website tự ra bill ở quán. Nhớ đơn đã in trên máy này để tải lại app không in trùng;
+    // Máy được bật "Tự in bill": đơn mới tự ra bill ở quán. Nhớ đơn đã in trên máy này để tải lại app không in trùng;
     // đơn cũ hơn 1 ngày (lúc mới bật app) thì không tự in lại.
+    // B4 (audit 06/12): in cả ĐƠN TAY còn đang chờ xử lý — trước đây chỉ đơn web.
+    // Đơn tay do máy khác nhập (vd nghe điện thoại) cũng in ở máy bật Tự in này,
+    // để bếp có bill ngay; đơn đã nấu xong / đã giao thì không in nữa.
     if (settings.autoPrint) {
       const printed = readPrinted();
-      const toPrint = fresh.filter(
-        (o) => !printed.has(o.id) && (!first || Date.now() - new Date(o.createdAt).getTime() < 86400000),
-      );
+      const toPrint = freshAll.filter((o) => {
+        if (printed.has(o.id)) return false;
+        if (unhandled(o)) return !first || Date.now() - new Date(o.createdAt).getTime() < 86400000;
+        // Đơn tay (F4, Claude audit PR #115): LUÔN chỉ in đơn mới tạo < 1 ngày —
+        // không riêng lần mở app đầu — và không in đơn sổ giấy / đơn nhập hàng loạt
+        return (
+          o.source !== 'web' &&
+          o.status === 'pending' &&
+          !isLegacyOrder(o) &&
+          Date.now() - new Date(o.createdAt).getTime() < 86400000
+        );
+      });
       toPrint.forEach((o) => printed.add(o.id));
       savePrinted(printed);
       // Gửi lỗi (mất mạng): bỏ khỏi danh sách đã in để lần mở app sau thử lại; lỗi máy in hiện ở cảnh báo PrintStatus
@@ -221,6 +232,9 @@ function Shop({ account, onLogout }) {
         }),
       );
     }
+    if (!fresh.length) return;
+    alertBeep();
+    setOnlineAlerts((list) => [...fresh.filter((o) => !list.some((a) => a.id === o.id)), ...list]);
   }, [orders, ordersReady, settings.autoPrint, settings.shopName]);
   // Đơn đã có người bấm Nhận đơn (máy này hay máy khác) / đã huỷ: tắt thông báo
   useEffect(() => {
@@ -336,6 +350,9 @@ function Shop({ account, onLogout }) {
       inboxDelivery: inbox.filter((o) => o.type === 'delivery').length,
       inboxAll: inbox.length,
       cookingCount: cooking.length,
+      // B5/F3: đơn đến lấy đã nấu xong đang chờ khách tới lấy — hiện trên chip
+      // "Hoàn thành" và dòng phụ ô Tổng quan để không bị quên
+      pickupReady: orders.filter((o) => o.type !== 'delivery' && o.status === 'done').length,
     };
   }, [orders]);
 

@@ -4,6 +4,7 @@
 // Thứ tự trong ngày tái dùng đúng thuật toán lộ trình của planRoute (khung giờ → vùng →
 // điểm gần trước), nên thứ tự bếp nấu theo đợt khớp thứ tự xe chạy sau đó.
 import { planRoute } from './route.js';
+import { weekKeyOf } from './prep.js';
 
 // Mỗi đợt giao tối đa 15 đơn (Paul gom tầm 10–15 đơn tiện đường một chuyến)
 export const BATCH_MAX = 15;
@@ -88,4 +89,26 @@ export function computeBatches(orders, geo = new Map()) {
     }
   }
   return { byOrder, batches, lateIds, lateCount: lateIds.size };
+}
+
+// A8 (audit 06/12): nhãn ngày của một đợt giao, vd "T7 12/12" — dùng khi Chờ nấu
+// có nhiều ngày giao để hai đợt cùng số không bị trùng nhãn.
+const WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+export function batchDayLabel(dayKey) {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return `${WEEKDAY_VI[date.getDay()]} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+}
+
+// A8: tách hàng Chờ nấu thành tuần bán HIỆN TẠI (gồm cả đơn tồn từ tuần trước)
+// và TUẦN SAU — nhóm tuần sau gập ở cuối danh sách, bếp khỏi rối mắt.
+export function splitCookingWeeks(orders, now = new Date()) {
+  const currentKey = weekKeyOf(now);
+  const current = [];
+  const next = [];
+  for (const o of orders) {
+    const k = weekKeyOf(new Date(o.deliverAt ?? o.createdAt));
+    (k > currentKey ? next : current).push(o);
+  }
+  return { current, next };
 }
