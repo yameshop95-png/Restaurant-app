@@ -1,4 +1,5 @@
 import { dishKey, dishLabel } from './dishKey';
+import { isShippedToday } from './orderStatus';
 import { saleDate } from './saleDate';
 
 // Mốc đầu tuần: 00:00 sáng thứ Hai theo giờ máy. Số liệu "tuần này" tự reset tại mốc này.
@@ -8,6 +9,49 @@ export function startOfWeek(now = new Date()) {
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - daysSinceMonday);
   return d;
+}
+
+// --- "Chưa thu" DÙNG CHUNG (D-c, audit 06/12) --------------------------------
+// Trước đây Chốt ca, lộ trình, Màn hình chính và Công nợ mỗi nơi một định nghĩa
+// "chưa thu" nên cùng một tuần mà bốn số khác nhau (D1). Nay mọi nơi gọi qua
+// hai hàm này: isUnpaidOrder là định nghĩa gốc (chưa trả tiền + chưa huỷ — cờ
+// `paid` riêng, KHÔNG gắn với trạng thái giao), unpaidOrders lọc theo KỲ:
+//   'today' — ngày giao/tạo (deliverAt ?? createdAt) là hôm nay (Chốt ca)
+//   'trip'  — đã giao xong HÔM NAY theo shippedAt (điểm dừng / chuyến hôm nay)
+//   'week'  — ngày bán (saleDate) trong tuần này (Màn hình chính)
+//   'older' — ngày bán trước tuần này (Màn hình chính: nợ các tuần trước)
+//   'all'   — mọi đơn chưa thu (Công nợ, tính từ ngày giao)
+// Mỗi màn giữ nguyên kỳ như cũ, chỉ dùng chung định nghĩa gốc để không lệch nhau.
+export const isUnpaidOrder = (o) => !!o && !o.paid && o.status !== 'cancelled';
+
+const sameLocalDay = (iso, now) => {
+  if (!iso) return false;
+  const d = new Date(iso);
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+};
+
+export function unpaidOrders(allOrders, period = 'all', now = new Date()) {
+  const list = (allOrders ?? []).filter(isUnpaidOrder);
+  if (period === 'today') return list.filter((o) => sameLocalDay(o.deliverAt ?? o.createdAt, now));
+  if (period === 'trip') return list.filter((o) => isShippedToday(o, now));
+  if (period === 'week' || period === 'older') {
+    const weekStart = startOfWeek(now);
+    if (period === 'week') {
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 7);
+      return list.filter((o) => {
+        const d = saleDate(o);
+        return d >= weekStart && d < weekEnd;
+      });
+    }
+    return list.filter((o) => saleDate(o) < weekStart);
+  }
+  return list; // 'all'
+}
+
+export function unpaidSummary(allOrders, period = 'all', now = new Date()) {
+  const list = unpaidOrders(allOrders, period, now);
+  return { list, total: list.reduce((sum, o) => sum + orderTotal(o), 0), count: list.length };
 }
 
 export const itemsTotal = (order) => order.items.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -58,15 +102,17 @@ export function summarize(allOrders, now = new Date(), menu = []) {
 
   const sumOf = (list) => list.reduce((sum, o) => sum + orderTotal(o), 0);
   const weekPaid = weekOrders.filter((o) => o.paid);
-  const weekUnpaid = weekOrders.filter((o) => !o.paid);
-  // Đơn chưa thu tiền của các tuần giao trước: không tính vào tuần này nhưng vẫn cần nhắc.
-  const olderUnpaid = orders.filter((o) => !o.paid && saleDate(o) < weekStart);
+  // "Chưa thu" qua hàm dùng chung (D-c): 'week' = ngày bán trong tuần này,
+  // 'older' = ngày bán trước tuần này — cùng tập với weekOrders/olderUnpaid cũ
+  // vì `orders` ở đây đã loại đơn huỷ.
+  const weekUnpaid = unpaidSummary(orders, 'week', now);
+  const olderUnpaid = unpaidSummary(orders, 'older', now);
 
   return {
     weekStart,
     weekPaid: { total: sumOf(weekPaid), count: weekPaid.length },
-    weekUnpaid: { total: sumOf(weekUnpaid), count: weekUnpaid.length },
-    olderUnpaid: { total: sumOf(olderUnpaid), count: olderUnpaid.length },
+    weekUnpaid: { total: weekUnpaid.total, count: weekUnpaid.count },
+    olderUnpaid: { total: olderUnpaid.total, count: olderUnpaid.count },
     weekOrderCount: weekOrders.length,
     weekRevenue: weekOrders.reduce((sum, o) => sum + orderTotal(o), 0),
     allTimeRevenue: orders.reduce((sum, o) => sum + orderTotal(o), 0),
@@ -85,14 +131,16 @@ export function dailyCollection(allOrders, now = new Date()) {
     const list = paid.filter((o) => (o.paymentMethod ?? null) === method);
     return { total: list.reduce((sum, o) => sum + orderTotal(o), 0), count: list.length };
   };
-  const unpaid = orders.filter((o) => !o.paid && sameDay(o.deliverAt ?? o.createdAt));
+  // Còn phải thu của hôm nay qua hàm "chưa thu" dùng chung, kỳ 'today'
+  // (deliverAt ?? createdAt là hôm nay — đúng kỳ Chốt ca như cũ).
+  const unpaid = unpaidSummary(orders, 'today', now);
   return {
     cash: byMethod('cash'),
     transfer: byMethod('transfer'),
     payid: byMethod('payid'),
     unknown: byMethod(null),
     total: paid.reduce((sum, o) => sum + orderTotal(o), 0),
-    unpaid: { total: unpaid.reduce((sum, o) => sum + orderTotal(o), 0), count: unpaid.length },
+    unpaid: { total: unpaid.total, count: unpaid.count },
   };
 }
 

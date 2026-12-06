@@ -8,7 +8,7 @@ import { storedGeoOf } from './orderGeo.js';
 import { estimateRunMinutes, planRouteByArea, ROAD_FACTOR } from './route.js';
 import { saleDate } from './saleDate.js';
 import { DEFAULT_ZONES, STREET, matchZone } from './shippingZones.js';
-import { orderTotal, startOfWeek } from './stats.js';
+import { orderTotal, startOfWeek, unpaidOrders } from './stats.js';
 import { normalizeText } from './text.js';
 
 const DAY = 86400000;
@@ -243,16 +243,17 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
 }
 
 // --- Thẻ D: Công nợ -------------------------------------------------------------
-// Không phụ thuộc kỳ: mọi đơn chưa thu, chưa huỷ, ngày bán đã qua hơn 7 ngày.
+// Không phụ thuộc kỳ: MỌI đơn chưa thu (hàm dùng chung unpaidOrders kỳ 'all',
+// D-c), tính từ NGÀY GIAO (deliverAt ?? createdAt = saleDate) — A9 audit 06/12:
+// trước đây chỉ hiện đơn đã quá 7 ngày nên nợ mới giao cuối tuần "vô hình" tới
+// tuần sau. Nay đơn nào chưa thu cũng vào danh sách; nhóm nào có đơn quá 7 ngày
+// kể từ ngày giao thì gắn cờ `overdue` để thẻ tô đỏ.
 // Gộp theo khoá khách của lib/duplicates (SĐT ≥ 8 số, không thì tên bỏ dấu) —
 // hai số điện thoại viết khác nhau (có/không khoảng trắng) vẫn là một khách.
 export function debtReport(orders, now = new Date()) {
-  const cutoff = now.getTime() - 7 * DAY;
   const groups = new Map();
-  for (const o of orders) {
-    if (o.paid || o.status === 'cancelled') continue;
+  for (const o of unpaidOrders(orders, 'all', now)) {
     const sold = saleDate(o);
-    if (sold.getTime() >= cutoff) continue;
     const key = customerKey(o) || `order:${o.id}`;
     const g = groups.get(key) ?? {
       key,
@@ -276,9 +277,16 @@ export function debtReport(orders, now = new Date()) {
     groups.set(key, g);
   }
   const list = [...groups.values()]
-    .map((g) => ({ ...g, ageDays: Math.floor((now.getTime() - g.oldest.getTime()) / DAY) }))
+    .map((g) => {
+      const ageDays = Math.floor((now.getTime() - g.oldest.getTime()) / DAY);
+      return { ...g, ageDays, overdue: ageDays > 7 };
+    })
     .sort((a, b) => b.total - a.total);
-  return { groups: list, totalDebt: list.reduce((s, g) => s + g.total, 0) };
+  return {
+    groups: list,
+    totalDebt: list.reduce((s, g) => s + g.total, 0),
+    overdueDebt: list.filter((g) => g.overdue).reduce((s, g) => s + g.total, 0),
+  };
 }
 
 // Thời gian chờ hiệu dụng của đơn web: confirmedAt − createdAt nhưng TRỪ phần
