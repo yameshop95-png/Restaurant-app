@@ -46,7 +46,7 @@ export default function Sidebar({ activeTab, onTabChange, counts, upcoming, now,
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-[#0d0d0f] text-slate-800 border-r border-slate-200 transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto bg-[#0d0d0f] text-slate-800 border-r border-slate-200 transition-transform duration-200 lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -81,7 +81,7 @@ export default function Sidebar({ activeTab, onTabChange, counts, upcoming, now,
         {/* Đơn đến giờ giao / giờ khách đến lấy trong 1 giờ tới (kể cả đơn đã trễ) */}
         <button
           onClick={() => upcoming.length && onTabChange(urgentTab)}
-          className={`mx-4 mt-4 flex items-center gap-3 rounded-xl px-4 py-3 text-left ${
+          className={`mx-4 mt-4 flex items-center gap-3 rounded-xl px-4 py-2.5 text-left ${
             overdue ? 'bg-slate-50 ring-1 ring-red-500/60' : 'bg-slate-50'
           }`}
         >
@@ -102,7 +102,7 @@ export default function Sidebar({ activeTab, onTabChange, counts, upcoming, now,
         {totalPending > 0 && (
           <button
             onClick={() => onTabChange('orders')}
-            className="mx-4 mt-3 flex items-center gap-3 rounded-xl border border-red-500/50 bg-slate-50 px-4 py-3 text-left text-white transition hover:bg-slate-100"
+            className="mx-4 -mt-2 flex items-center gap-3 rounded-b-xl border border-t-0 border-red-500/50 bg-slate-50 px-4 py-2.5 text-left text-white transition hover:bg-slate-100"
           >
             <BellRing size={22} className="shrink-0 text-red-400" />
             <div className="min-w-0">
@@ -123,7 +123,7 @@ export default function Sidebar({ activeTab, onTabChange, counts, upcoming, now,
                 key={id}
                 onClick={() => onTabChange(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`staff-press flex w-full items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-medium ${
+                className={`staff-press flex w-full items-center gap-3 rounded-xl border border-transparent px-4 py-2.5 text-sm font-medium ${
                   active
                     ? 'bg-orange-500 text-white '
                     : 'text-slate-700 hover:bg-slate-100 hover:text-white'

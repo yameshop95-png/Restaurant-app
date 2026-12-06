@@ -1,11 +1,13 @@
 // Cảnh báo đơn trùng: hai nhân viên cùng nhập một đơn, hoặc khách vừa đặt web vừa gọi điện.
 import { normalizeText } from './text.js';
+import { phoneKey } from './phoneKey.js';
 import { weekKeyOf } from './prep.js';
 
-// Khách: SĐT (≥ 8 chữ số) nếu có, không thì tên đã bỏ dấu.
+// Khách: SĐT qua phoneKey DÙNG CHUNG (≥ 8 chữ số; +61/61 quy về 0 — D-g)
+// nếu có, không thì tên đã bỏ dấu.
 // Export để thẻ Công nợ (lib/opsReport) gộp nợ theo đúng cùng một khoá khách.
 export const customerKey = (o) => {
-  const digits = (o.customer?.phone ?? '').replace(/\D/g, '');
+  const digits = phoneKey(o.customer?.phone ?? '');
   if (digits.length >= 8) return `p${digits}`;
   const name = normalizeText(o.customer?.name ?? '').trim();
   return name ? `n${name}` : '';

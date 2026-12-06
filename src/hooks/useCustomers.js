@@ -1,12 +1,15 @@
 import useCloudList, { dataOf, shallowPatch } from './useCloudList';
 import { supabase } from '../lib/supabase';
 import { normalizeText } from '../lib/text';
+import { phoneKey } from '../lib/phoneKey';
 
 // Danh bạ khách hàng, lưu trên máy chủ dùng chung. Sao lưu/khôi phục bằng file Excel ở tab "Cài đặt app".
 
 export { normalizeText };
 
-const phoneKey = (phone) => phone.replace(/\D/g, '');
+// phoneKey DÙNG CHUNG ở lib/phoneKey (D-g, audit 06/12): +61/61 quy về đầu 0
+// như duplicates.customerKey và hàm phone_key ở SQL — trước đây hook này chỉ
+// lột chữ số nên "+61 412…" và "0412…" thành hai khách khác nhau.
 // Khách được nhận diện theo số điện thoại; không có SĐT thì theo tên.
 export const customerKey = (c) => phoneKey(c.phone ?? '') || `name:${normalizeText(c.name)}`;
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
