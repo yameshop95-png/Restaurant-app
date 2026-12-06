@@ -78,6 +78,13 @@ export default function CurrentRunSection({ orders, menu, settings, onNavigate }
             </span>
             Trực tiếp · Đợt giao Thứ Bảy {fmtDay(data.saturday)}
           </p>
+          {/* D-d: Chủ nhật ghi rõ cả đợt vừa xong lẫn đợt tới (data.runs từ
+              helper dùng chung lib/sellingWeek) — thẻ này xem đợt TỚI. */}
+          {data.runs?.length > 1 && (
+            <p className="mt-1 text-sm font-semibold text-slate-600">
+              Hôm nay là Chủ nhật: {data.runs.map((r) => r.label).join(' · ')} — số dưới đây là đợt tới.
+            </p>
+          )}
           <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">Đã nhận {data.received} đơn</p>
           {pace && (
             <p className="mt-1 text-sm text-slate-500">

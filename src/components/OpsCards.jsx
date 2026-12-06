@@ -101,7 +101,7 @@ export function DeliveryOpsCard({ orders, range, settings }) {
     }
     const start = settings?.shopAddress ? cachedGeocode(settings.shopAddress) : null;
     const homeSide = sideOf(settings?.shopAddress) ?? 'vic';
-    return { geo, start, homeSide };
+    return { geo, start, homeSide, webOrdering: settings?.webOrdering ?? null };
   }, [orders, settings]);
   const data = useMemo(
     () => deliveryReport(orders, range, { ...routeCtx, costPerKm, zones, litresPer100km: litres }),
