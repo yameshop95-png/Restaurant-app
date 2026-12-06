@@ -12,7 +12,7 @@
 // Kiểm hàm thật needsCustomerMessage + khoá nguồn ở các file đã sửa.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { needsCustomerMessage } from '../../src/lib/orderStatus.js';
+import { isUnhandledWebOrder, needsCustomerMessage } from '../../src/lib/orderStatus.js';
 
 let pass = 0;
 let fail = 0;
@@ -48,7 +48,7 @@ check('B1: bấm thông báo ghi receivedAt (Đã nhận đơn)', appSrc.include
 check('A1: bấm thông báo mở tab Đơn hàng (không mở Đơn ship theo loại đơn nữa)',
   appSrc.includes('const openOnlineOrder') && !appSrc.includes("o.type === 'delivery' ? 'delivery' : 'orders'"));
 check('A1: App truyền focusOrderId cho trang để cuộn tới đúng thẻ đơn', appSrc.includes('focusOrderId={focusOrderId}'));
-check('A1: App nhắc lại mỗi 12 phút khi hộp thư còn đơn chưa nhận', appSrc.includes('12 * 60000') && appSrc.includes('REMIND_MS'));
+check('A1: App nhắc lại mỗi 12 phút khi hộp thư còn đơn chưa nhận', appSrc.includes('12 * 60000') && appSrc.includes('REMIND_EVERY_MS'));
 check('A10/C4: khung xếp chồng chung, thông báo đơn TRƯỚC cảnh báo in',
   appSrc.indexOf('<OnlineOrderAlert') > -1 && appSrc.indexOf('<OnlineOrderAlert') < appSrc.indexOf('<PrintStatus'));
 
@@ -75,6 +75,33 @@ check('D-a: ô Đơn ship ở Tổng quan dùng deliveryAction như badge', home
 const sidebarSrc = read('src/components/Sidebar.jsx');
 check('D-b: Sidebar mở trạm theo đơn gấp nhất (hộp thư / chờ nấu / đơn ship)',
   sidebarSrc.includes('isInboxOrder(urgent)') && sidebarSrc.includes('isCookingOrder(urgent)'));
+
+// --- R1/R2/R3 (Claude audit PR #114): vòng nhắc không bị đặt lại khi đơn đổi ---
+const NOW = new Date('2026-12-06T00:00:00.000Z').getTime();
+const fresh = (patch = {}) => ({ source: 'web', status: 'pending', createdAt: '2026-12-05T23:00:00.000Z', ...patch });
+check('R1: đơn web chưa nhận → isUnhandledWebOrder đúng', isUnhandledWebOrder(fresh(), NOW) === true);
+check('R1: đã nhận (receivedAt) → không nhắc nữa', isUnhandledWebOrder(fresh({ receivedAt: T }), NOW) === false);
+check('R1: đơn web đã xác nhận chờ nấu (không còn ở hộp thư) → không nhắc', isUnhandledWebOrder(fresh({ status: 'pending', receivedAt: T, confirmedAt: T }), NOW) === false);
+check('R1: đơn cũ hơn 7 ngày → không nhắc', isUnhandledWebOrder(fresh({ createdAt: '2026-11-20T00:00:00.000Z' }), NOW) === false);
+check('R1: đơn tạo tay → không nhắc', isUnhandledWebOrder({ source: 'manual', status: 'pending', createdAt: '2026-12-05T23:00:00.000Z' }, NOW) === false);
+// Mô phỏng tick của App bằng đúng hàm thật: đơn THAY ĐỔI ở phút 5 và 10 (thêm đơn
+// khác, đổi trạng thái đơn khác) — tới tick phút 12 đọc mảng MỚI NHẤT vẫn thấy đơn
+// chưa nhận và nhắc. Đây là bản chất sửa R1: tick đọc ref mới nhất, đồng hồ không đếm lại.
+{
+  const target = fresh({ id: 'target' });
+  const snapshots = [
+    [target],
+    [target, fresh({ id: 'other-1' })],
+    [target, fresh({ id: 'other-1', status: 'done' }), fresh({ id: 'other-2' })],
+  ];
+  let reminded = false;
+  for (const snap of snapshots) reminded = snap.some((o) => isUnhandledWebOrder(o, NOW));
+  check('R1: đơn đổi liên tục, tick phút 12 vẫn nhắc đúng đơn chưa nhận', reminded === true);
+}
+check('R1: App giữ orders trong ref, tick đọc ordersRef.current', appSrc.includes('ordersRef.current') && appSrc.includes('const ordersRef = useRef(orders)'));
+check('R1: effect nhắc lại chỉ theo [ordersReady] — interval không bị tạo lại khi đơn đổi', appSrc.includes('}, [ordersReady]);'));
+check('R3: giờ nhắc là hằng số có tên ở đầu App (05:00–21:30)', appSrc.includes('REMIND_FROM_HOUR = 5') && appSrc.includes('REMIND_TO_HOUR = 21.5'));
+check('R2: dòng phụ ô Đơn hàng dùng số hộp thư inboxPickup/inboxDelivery', homeSrc.includes('pending.inboxPickup ?? pending.pendingPickup') && homeSrc.includes('pending.inboxDelivery ?? pending.pendingDelivery'));
 
 console.log(`\nKẾT QUẢ: ${pass} đạt, ${fail} trượt`);
 if (fail > 0) process.exit(1);

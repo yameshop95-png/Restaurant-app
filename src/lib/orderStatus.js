@@ -40,6 +40,16 @@ export function isShippedToday(o, now = new Date()) {
 export const needsCustomerMessage = (o) =>
   o?.source === 'web' && !!o?.confirmedAt && o?.status !== 'cancelled' && !o?.messagedAt && !o?.messageSkippedAt;
 
+// Đơn web còn "chưa nhận": đang chờ xử lý, chưa ai bấm Nhận đơn (chưa có
+// receivedAt) và còn mới trong 7 ngày. Dùng chung cho thông báo nổi lúc đơn
+// đến VÀ vòng nhắc lại định kỳ ở App (audit 06/12 A1; tách thành hàm dùng
+// chung khi sửa R1 của PR #114 để hai nơi không lệch nhau).
+export const isUnhandledWebOrder = (o, nowMs = Date.now()) =>
+  o?.source === 'web' &&
+  o?.status === 'pending' &&
+  !o?.receivedAt &&
+  nowMs - new Date(o?.createdAt).getTime() < 7 * 86400000;
+
 // Bước trước của từng trạng thái, dùng cho nút "quay lại" trên thẻ đơn.
 // Riêng "shipped": đơn giao hàng quay về "delivering", đơn đến lấy quay về "done" —
 // OrdersPage tự phân biệt theo loại đơn (xem previousStatus ở đó), ở đây giữ giá trị của đơn đến lấy.
