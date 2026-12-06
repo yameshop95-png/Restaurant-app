@@ -4,14 +4,33 @@
 // Thứ tự trong ngày tái dùng đúng thuật toán lộ trình của planRoute (khung giờ → vùng →
 // điểm gần trước), nên thứ tự bếp nấu theo đợt khớp thứ tự xe chạy sau đó.
 import { planRoute } from './route.js';
+import { deadlineOf } from './due.js';
 import { weekKeyOf } from './prep.js';
 
 // Mỗi đợt giao tối đa 15 đơn (Paul gom tầm 10–15 đơn tiện đường một chuyến)
 export const BATCH_MAX = 15;
-// Giờ chốt đơn của một ngày giao: đơn đặt sau 22:00 tối hôm trước ngày giao là "đơn trễ".
-// Thực tế vận hành của quán: tới 22:00 tối thứ Sáu đã có ~95% đơn của tuần; ~5% khách đặt
-// sáng thứ Bảy là đơn trễ, xử lý kiểu "nhận luôn giao luôn", không trộn vào các đợt đã sắp.
-export const LATE_CUTOFF_HOUR = 22;
+// Giờ chốt đơn mặc định khi Cài đặt website chưa có deliveryCutoff — khớp mặc
+// định trong WebOrderingSettings.jsx và SQL place_web_order ('20:00').
+// D-f (audit 06/12): isLateOrder ĐỌC giờ chốt từ webOrdering.deliveryCutoff,
+// không viết cứng nữa — Paul đổi giờ chốt trong Cài đặt thì "đơn trễ" đổi theo.
+// (Trước đây viết cứng 22:00 trong khi cài đặt mặc định 20:00 — D5.)
+export const DEFAULT_LATE_CUTOFF = '20:00';
+
+// Giờ chốt (Date) của tối hôm trước ngày giao `d`, theo webOrdering.deliveryCutoff
+export function lateCutoffOf(deliverAtIso, webOrdering = null) {
+  const raw = webOrdering?.deliveryCutoff || DEFAULT_LATE_CUTOFF;
+  const [h, m] = String(raw).split(':').map(Number);
+  const d = new Date(deliverAtIso);
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() - 1,
+    Number.isFinite(h) ? h : 20,
+    Number.isFinite(m) ? m : 0,
+    0,
+    0,
+  );
+}
 
 const pad = (n) => String(n).padStart(2, '0');
 // Khoá ngày theo giờ máy: 'YYYY-MM-DD'
@@ -33,12 +52,11 @@ export const isCookingOrder = (o) => o.status === 'pending' && (o.source !== 'we
 export const isInboxOrder = (o) => o.status === 'pending' && !isCookingOrder(o);
 
 // Đơn trễ (chỉ đơn giao hàng): giờ giao rơi vào ngày D mà đơn được tạo sau giờ chốt
-// 22:00 của tối D−1. Đơn chưa có giờ giao không xếp loại trễ (đã có chip "Thiếu giờ giao").
-export function isLateOrder(order) {
+// (webOrdering.deliveryCutoff, D-f) của tối D−1. Đơn chưa có giờ giao không xếp
+// loại trễ (đã có chip "Thiếu giờ giao").
+export function isLateOrder(order, webOrdering = null) {
   if (order.type !== 'delivery' || !order.deliverAt || !order.createdAt) return false;
-  const d = new Date(order.deliverAt);
-  const cutoff = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, LATE_CUTOFF_HOUR, 0, 0, 0);
-  return new Date(order.createdAt).getTime() > cutoff.getTime();
+  return new Date(order.createdAt).getTime() > lateCutoffOf(order.deliverAt, webOrdering).getTime();
 }
 
 // Tính đợt giao cho các đơn trong hàng chờ nấu.
@@ -51,9 +69,9 @@ export function isLateOrder(order) {
 //   lateIds: Set orderId của đơn trễ (không vào đợt nào, hiện ở nhóm riêng)
 //   lateCount: số đơn trễ
 // Đơn đến lấy không bao giờ vào đợt; đơn giao thiếu giờ giao không vào đợt.
-export function computeBatches(orders, geo = new Map()) {
+export function computeBatches(orders, geo = new Map(), webOrdering = null) {
   const eligible = orders.filter((o) => o.type === 'delivery' && o.deliverAt);
-  const lateIds = new Set(eligible.filter(isLateOrder).map((o) => o.id));
+  const lateIds = new Set(eligible.filter((o) => isLateOrder(o, webOrdering)).map((o) => o.id));
 
   const byDay = new Map();
   for (const o of eligible) {
@@ -72,18 +90,22 @@ export function computeBatches(orders, geo = new Map()) {
     // xem trước từ tối hôm trước.
     const dayStart = new Date(dayOrders[0].deliverAt);
     dayStart.setHours(0, 0, 0, 0);
-    const plan = planRoute(dayOrders, geo, null, dayStart);
+    const plan = planRoute(dayOrders, geo, null, dayStart, 30, webOrdering);
     const ordered = plan.slots.flatMap((s) => s.stops.map((st) => st.order));
     for (let i = 0, batchIndex = 1; i < ordered.length; i += BATCH_MAX, batchIndex += 1) {
       const chunk = ordered.slice(i, i + BATCH_MAX);
       chunk.forEach((o, j) => byOrder.set(o.id, { dayKey, batchIndex, positionInBatch: j + 1 }));
-      const times = chunk.map((o) => o.deliverAt).sort();
+      // Nhãn giờ của đợt là KHUNG phải giao: từ giờ hẹn/khung sớm nhất tới HẠN
+      // CHÓT muộn nhất (deadlineOf, A5) — đợt toàn đơn web hiện "08:00–12:00"
+      // thay vì "08:00–08:00" như trước.
+      const starts = chunk.map((o) => o.deliverAt).sort();
+      const ends = chunk.map((o) => deadlineOf(o, webOrdering)).sort();
       batches.push({
         dayKey,
         batchIndex,
         count: chunk.length,
-        firstTime: times[0],
-        lastTime: times[times.length - 1],
+        firstTime: starts[0],
+        lastTime: ends[ends.length - 1],
         orderIds: chunk.map((o) => o.id),
       });
     }

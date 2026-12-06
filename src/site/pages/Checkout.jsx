@@ -279,6 +279,10 @@ export default function Checkout() {
       address: isDelivery ? address : '',
       note: form.note.trim(),
       deliverAt: due.toISOString(),
+      // A5: đơn giao hàng có thêm giờ CUỐI khung (deliverBy) để app không báo
+      // trễ từ giờ mở khung. Máy chủ (place_web_order) tự tính lại từ
+      // deliveryEnd trong Cài đặt — giá trị ở đây chỉ để khớp bản ghi trả về.
+      deliverBy: isDelivery && form.deliveryDate ? new Date(`${form.deliveryDate}T${dEnd}`).toISOString() : undefined,
       items: items.map((i) => ({ id: i.id, qty: i.qty })),
       lang, // để quán nhắn tin xác nhận đúng ngôn ngữ khách dùng
       marketingConsent: form.consent,

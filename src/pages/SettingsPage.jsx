@@ -8,6 +8,7 @@ import {
   Printer,
   Smartphone,
   Map as MapIcon,
+  Route,
   Store,
   Sun,
   Trash2,
@@ -386,6 +387,48 @@ function MapsSettings({ settings, onUpdateSettings }) {
   );
 }
 
+// B7 (PR #113-4): cách xếp lộ trình chọn Ở ĐÂY, một lần cho mọi máy — màn Đơn
+// ship hằng ngày không còn công tắc "Theo khu vực / Theo giờ hẹn" nữa.
+// 'area' (mặc định): giao hết bên quán trước, qua sông sau, đơn hẹn giờ cụ thể
+// vẫn được tôn trọng theo hạn chót (khung giờ của đơn web tính tới giờ cuối
+// khung — A5). 'time': xếp theo khung giờ hẹn như trước PR #112.
+function RouteModeSettings({ settings, onUpdateSettings }) {
+  const options = [
+    ['area', 'Theo khu vực + khung giờ', 'Bên quán trước, qua sông sau; đơn web tính theo cả khung giao'],
+    ['time', 'Theo giờ hẹn', 'Giờ sớm trước, trong khung tối ưu quãng đường'],
+  ];
+  const current = settings.routeMode === 'time' ? 'time' : 'area';
+  return (
+    <section className="rounded-3xl border border-slate-200 bg-card px-5 py-4 shadow-sm">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
+          <Route size={22} />
+        </div>
+        <div>
+          <h2 className="font-bold text-slate-900">Cách xếp lộ trình giao</h2>
+          <p className="text-sm text-slate-500">Áp dụng cho màn Đơn ship trên mọi máy</p>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {options.map(([id, label, hint]) => {
+          const active = current === id;
+          return (
+            <button
+              key={id}
+              onClick={() => onUpdateSettings({ routeMode: id })}
+              aria-pressed={active}
+              className={`rounded-2xl border-2 px-3 py-2.5 text-left ${active ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}
+            >
+              <span className={`block font-semibold ${active ? 'text-blue-700' : 'text-slate-800'}`}>{label}</span>
+              <span className="text-xs text-slate-500">{hint}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function AlertSettings({ settings, onUpdateSettings }) {
   return (
     <section className="flex items-center gap-3 rounded-3xl border border-slate-200 bg-card px-5 py-4 shadow-sm">
@@ -544,6 +587,7 @@ export default function SettingsPage({
       {isOwner && <ShippingZonesSettings settings={settings} onUpdateSettings={onUpdateSettings} />}
       {(isOwner || isManager) && <StaffManager account={account} />}
       <InstallApp />
+      {isOwner && <RouteModeSettings settings={settings} onUpdateSettings={onUpdateSettings} />}
       <MapsSettings settings={settings} onUpdateSettings={onUpdateSettings} />
       <AlertSettings settings={settings} onUpdateSettings={onUpdateSettings} />
       <AutoPrintSettings settings={settings} onUpdateSettings={onUpdateSettings} />

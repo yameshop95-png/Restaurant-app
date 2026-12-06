@@ -333,10 +333,13 @@ function DashTile({ item, value, note, tone = 'normal', onOpen }) {
 
 function DashTiles({ orders, counts, customers, menu, settings, now, isOwner, weekRevenue, onNavigate }) {
   // Đơn sắp tới giờ cũng quét toàn bộ đơn: memo như trên, tránh quét lại mỗi lần vẽ
-  const dueSoon = useMemo(() => upcomingOrders(orders, now, 60), [orders, now]);
+  const dueSoon = useMemo(
+    () => upcomingOrders(orders, now, 60, settings?.webOrdering ?? null),
+    [orders, now, settings?.webOrdering],
+  );
   if (!onNavigate) return null;
   const pending = counts ?? { pendingAll: 0, pendingDelivery: 0, pendingPickup: 0, cookingCount: 0, inboxAll: 0, deliveryAction: 0, inboxPickup: 0, inboxDelivery: 0, pickupReady: 0 };
-  const overdue = dueSoon.filter((o) => dueInfo(o, now)?.level === 'overdue').length;
+  const overdue = dueSoon.filter((o) => dueInfo(o, now, settings?.webOrdering ?? null)?.level === 'overdue').length;
   const menuList = menu ?? [];
   const soldOut = menuList.filter((m) => m.available === false).length;
   const webOn = settings.webOrdering?.enabled !== false;

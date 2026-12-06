@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { directionsUrl, routeSegments, MAX_ROUTE_STOPS } from '../../src/lib/geo.js';
 import { isShippedToday, needsCustomerMessage } from '../../src/lib/orderStatus.js';
-import { planRoute, planRouteByArea, sideOf } from '../../src/lib/route.js';
+import { planRoute, planRouteByArea, sideOf, ROAD_FACTOR, AVG_SPEED_KMH, MINUTES_PER_STOP } from '../../src/lib/route.js';
+import { dueInfo, deadlineOf, isWindowedOrder } from '../../src/lib/due.js';
 import { routeText } from '../../src/lib/shareOrder.js';
 import { orderTotal } from '../../src/lib/stats.js';
 
@@ -278,15 +279,141 @@ for (const app of ['google', 'apple']) {
   check('chưa có toạ độ: vẫn hiện, xếp vào bên Albury', pn.slots.at(-1).stops.some((x) => x.order.id === 'x' && x.geo === null));
 }
 
-// --- Khoá nguồn: mặc định chế độ lộ trình ở Đơn ship là "Theo giờ" ---
-// Paul, 4/12/2026: ưu tiên giờ giao trước rồi tối ưu quãng đường — đổi mặc định
-// từ 'area' (24/11) sang 'time'; máy đã tự chọn 'area' thì vẫn giữ 'area'.
+// --- Khoá nguồn: B7 (PR #113-4) thay mặc định "Theo giờ" của PR #112 ---
+// Paul chốt 06/12: màn Đơn ship KHÔNG còn công tắc cách xếp; cách xếp chọn
+// trong Cài đặt (settings.routeMode), mặc định 'area' (khu vực + khung giờ).
 {
   const plannerSrc = readFileSync(path.join(process.cwd(), 'src/components/RoutePlanner.jsx'), 'utf8');
-  check('Mặc định Đơn ship là Theo giờ (chỉ giữ area khi máy đã chọn area)',
-    plannerSrc.includes("localStorage.getItem('routeMode') === 'area' ? 'area' : 'time'"));
-  check('Không còn mặc định area cũ + nhánh lỗi dự phòng cũng về Theo giờ',
-    !plannerSrc.includes("=== 'time' ? 'time' : 'area'") && plannerSrc.includes("return 'time';"));
+  const settingsSrc = readFileSync(path.join(process.cwd(), 'src/pages/SettingsPage.jsx'), 'utf8');
+  check('B7: RoutePlanner không còn đọc/ghi localStorage routeMode',
+    !plannerSrc.includes("localStorage.getItem('routeMode')") && !plannerSrc.includes("localStorage.setItem('routeMode'"));
+  check('B7: RoutePlanner không còn hàm chọn chế độ tại màn hằng ngày (chooseMode)',
+    !plannerSrc.includes('chooseMode'));
+  check('B7: RoutePlanner đọc cách xếp từ Cài đặt, mặc định area',
+    plannerSrc.includes("settings?.routeMode === 'time' ? 'time' : 'area'"));
+  check('B7: Cài đặt có mục "Cách xếp lộ trình giao" ghi routeMode',
+    settingsSrc.includes('Cách xếp lộ trình giao') && settingsSrc.includes('routeMode'));
+}
+
+// ───── A5: đơn web có KHUNG giờ — hạn chót là giờ cuối khung (deliverBy) ─────
+{
+  console.log('\nA5: khung giờ giao của đơn web');
+  const WEB = { deliveryStart: '08:00', deliveryEnd: '12:00', deliveryCutoff: '22:00' };
+  const sat = (h, m = 0) => at(2026, 10, 21, h, m); // Thứ Bảy 21/11/2026
+  const webOrder = {
+    id: 'web1', type: 'delivery', source: 'web', status: 'pending',
+    deliverAt: sat(8), deliverBy: sat(12), customer: { address: '1 A St, Wodonga VIC 3690' },
+  };
+  const webLegacy = { ...webOrder, id: 'web0', deliverBy: undefined };
+  const manual = {
+    id: 'tay1', type: 'delivery', source: 'staff', status: 'pending',
+    deliverAt: sat(9), customer: { address: '2 B St, Wodonga VIC 3690' },
+  };
+
+  check('A5: đơn web có deliverBy là đơn có khung', isWindowedOrder(webOrder) === true);
+  check('A5: đơn tay hẹn giờ cụ thể không phải đơn khung', isWindowedOrder(manual) === false);
+  check('A5: 10:00 — đơn web vẫn trong khung, KHÔNG báo trễ', dueInfo(webOrder, new Date(2026, 10, 21, 10, 0), WEB) === null);
+  check('A5: 11:45 — đơn web vào mốc "sắp tới hạn" (còn 15 phút)',
+    dueInfo(webOrder, new Date(2026, 10, 21, 11, 45), WEB)?.level === 'soon');
+  check('A5: 12:20 — đơn web mới thật sự trễ 20 phút',
+    (() => { const d = dueInfo(webOrder, new Date(2026, 10, 21, 12, 20), WEB); return d?.level === 'overdue' && d?.minutes === 20; })());
+  check('A5: đơn web CŨ (chưa có deliverBy) cũng tính theo cuối khung của Cài đặt',
+    dueInfo(webLegacy, new Date(2026, 10, 21, 10, 0), WEB) === null &&
+    deadlineOf(webLegacy, WEB) === sat(12));
+  check('A5: đơn tay hẹn 09:00 — 09:30 vẫn trễ 30 phút như cũ',
+    (() => { const d = dueInfo(manual, new Date(2026, 10, 21, 9, 30), WEB); return d?.level === 'overdue' && d?.minutes === 30; })());
+
+  // planRoute: đơn web lúc 10:00 nằm ở khung của hạn chót (12:00), không phải
+  // khung đỏ "Đã trễ giờ"; đơn tay quá giờ vẫn vào khung đỏ.
+  const geo = new Map([
+    ['web1', { lat: -36.13, lng: 146.88, zone: 'Wodonga' }],
+    ['tay1', { lat: -36.14, lng: 146.89, zone: 'Wodonga' }],
+  ]);
+  const overdueManual = { ...manual, id: 'tay1', deliverAt: sat(8) };
+  const plan = planRoute([webOrder, overdueManual], geo, null, new Date(2026, 10, 21, 10, 0), 30, WEB);
+  const labelOf = (id) => plan.slots.find((s) => s.stops.some((x) => x.order.id === id))?.label;
+  check('A5: planRoute — đơn web KHÔNG vào khung "Đã trễ giờ"', labelOf('web1') === '12:00 – 12:30');
+  check('A5: planRoute — đơn tay quá giờ vẫn vào khung "Đã trễ giờ"', labelOf('tay1') === 'Đã trễ giờ');
+
+  // planRouteByArea: đơn web bên Albury (deliverAt 08:00, khung tới 12:00)
+  // KHÔNG bị coi là "đơn gấp" nữa; đơn tay Albury hẹn 09:00 vẫn là đơn gấp.
+  const P2 = {
+    w1: { lat: -36.13, lng: 146.87, zone: 'Wodonga 3690', a: '1 A St, Wodonga VIC 3690' },
+    aWeb: { lat: -36.08, lng: 146.915, zone: 'Albury 2640', a: '4 D St, Albury NSW 2640' },
+    aTay: { lat: -36.075, lng: 146.92, zone: 'Albury 2640', a: '5 E St, Albury NSW 2640' },
+  };
+  const orders = [
+    { id: 'w1', deliverAt: sat(10), source: 'staff', type: 'delivery', customer: { address: P2.w1.a } },
+    { id: 'aWeb', deliverAt: sat(8), deliverBy: sat(12), source: 'web', type: 'delivery', customer: { address: P2.aWeb.a } },
+    { id: 'aTay', deliverAt: sat(9), source: 'staff', type: 'delivery', customer: { address: P2.aTay.a } },
+  ];
+  const geo2 = new Map(orders.map((o) => [o.id, P2[o.id]]));
+  const byArea = planRouteByArea(orders, geo2, { lat: -36.121, lng: 146.888 }, new Date(2026, 10, 21, 8, 0), { webOrdering: WEB });
+  const slotOfId = (id) => byArea.slots.find((s) => s.stops.some((x) => x.order.id === id));
+  check('A5: đơn web Albury không nằm trong phần "đơn gấp" (overdue)',
+    slotOfId('aWeb') && slotOfId('aWeb').overdue === false);
+  check('A5: đơn tay Albury hẹn 09:00 vẫn được tính là đơn gấp khi cần',
+    byArea.slots.flatMap((s) => s.stops).some((x) => x.order.id === 'aTay'));
+}
+
+// ───── Bảng 3.3 của audit, chạy lại bằng hàm thật (mô phỏng gần đúng) ─────
+// Audit dùng toạ độ giả từng khu và công thức của app (đường thật = chim bay
+// ×1,4; 40 km/h; 4 phút/điểm). Ở đây dựng lại tuần BẬN: 32 điểm = 18 đơn web
+// (khung 08:00–12:00) + 14 đơn tay hẹn giờ cụ thể, xuất phát 08:00 từ quán.
+// Đích của audit: ~55 km đường thật, tối đa 3/14 đơn hẹn giờ bị trễ.
+// LƯU Ý: toạ độ dựng lại theo cụm khu, không phải dữ liệu mô phỏng gốc của
+// audit (bộ mô phỏng nằm ngoài repo) — số km là ước tính cùng công thức.
+{
+  console.log('\nBảng 3.3 (chạy lại): tuần bận 32 điểm, khu vực + khung giờ');
+  const WEB = { deliveryStart: '08:00', deliveryEnd: '12:00', deliveryCutoff: '22:00' };
+  const SHOP = { lat: -36.121, lng: 146.888 };
+  const sat = (h, m = 0) => at(2026, 10, 21, h, m);
+  // Cụm điểm: Wodonga quanh quán ±~2 km; Albury–Lavington–Thurgoona bên kia sông
+  const vicPt = (i) => ({ lat: -36.121 + ((i % 4) - 1.5) * 0.013, lng: 146.888 + (Math.floor(i / 4) - 1.5) * 0.015, zone: 'Wodonga 3690' });
+  const nswPt = (i) => ({ lat: -36.072 + ((i % 4) - 1.5) * 0.013, lng: 146.918 + (Math.floor(i / 4) - 1.5) * 0.016, zone: 'Albury 2640' });
+  const addr = (side, i) => (side === 'vic' ? `${i + 1} V St, Wodonga VIC 3690` : `${i + 1} N St, Albury NSW 2640`);
+  const orders = [];
+  const geo = new Map();
+  const add = (id, side, i, extra) => {
+    const g = side === 'vic' ? vicPt(i) : nswPt(i);
+    orders.push({ id, type: 'delivery', customer: { address: addr(side, i) }, ...extra });
+    geo.set(id, g);
+  };
+  // 18 đơn web: 10 Wodonga + 8 Albury, deliverAt 08:00, deliverBy 12:00
+  for (let i = 0; i < 10; i++) add(`webV${i}`, 'vic', i, { source: 'web', deliverAt: sat(8), deliverBy: sat(12) });
+  for (let i = 0; i < 8; i++) add(`webN${i}`, 'nsw', i, { source: 'web', deliverAt: sat(8), deliverBy: sat(12) });
+  // 14 đơn tay hẹn giờ cụ thể: 6 Wodonga + 8 Albury
+  const vicTimes = [[9, 0], [9, 45], [10, 15], [10, 45], [11, 15], [11, 45]];
+  const nswTimes = [[8, 45], [9, 20], [9, 50], [10, 20], [10, 50], [11, 10], [11, 30], [11, 50]];
+  vicTimes.forEach(([h, m], i) => add(`tayV${i}`, 'vic', i + 3, { source: 'staff', deliverAt: sat(h, m) }));
+  nswTimes.forEach(([h, m], i) => add(`tayN${i}`, 'nsw', i + 2, { source: 'staff', deliverAt: sat(h, m) }));
+
+  const start = new Date(2026, 10, 21, 8, 0);
+  const plan = planRouteByArea(orders, geo, SHOP, start, { webOrdering: WEB });
+  const stops = plan.slots.flatMap((s) => s.stops);
+  const roadKm = plan.totalKm * ROAD_FACTOR;
+  // Giờ tới từng điểm theo đúng công thức ước tính của app (+ dung sai 10 phút
+  // như GRACE_MIN trong route.js): trễ = tới sau hạn chót + 10 phút
+  let t = start.getTime();
+  let lateTimed = 0;
+  let lateWeb = 0;
+  for (const st of stops) {
+    t += ((st.distanceKm ?? 0) * ROAD_FACTOR * 60) / AVG_SPEED_KMH * 60000;
+    const dl = new Date(deadlineOf(st.order, WEB)).getTime();
+    if (t > dl + 10 * 60000) {
+      if (st.order.source === 'web') lateWeb += 1;
+      else lateTimed += 1;
+    }
+    t += MINUTES_PER_STOP * 60000;
+  }
+  console.log(`  [3.3] 32 điểm → đường thật ≈ ${roadKm.toFixed(1)} km · đơn hẹn giờ trễ ${lateTimed}/14 · đơn web trễ ${lateWeb}/18`);
+  check('3.3: đủ 32 điểm trong lộ trình', stops.length === 32);
+  check('3.3: quãng đường tuần bận quanh 55 km (40–70 km)', roadKm >= 40 && roadKm <= 70);
+  check('3.3: tối đa 3/14 đơn hẹn giờ bị trễ', lateTimed <= 3);
+  check('3.3: không đơn web nào bị tính trễ trong khung 08:00–12:00', lateWeb === 0);
+  const byTime = planRoute(orders, geo, SHOP, start, 30, WEB);
+  console.log(`  [3.3] so sánh: xếp theo giờ hẹn ≈ ${(byTime.totalKm * ROAD_FACTOR).toFixed(1)} km đường thật`);
+  check('3.3: khu vực + khung giờ không dài hơn xếp theo giờ hẹn', roadKm <= byTime.totalKm * ROAD_FACTOR + 0.5);
 }
 
 console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} trượt`);

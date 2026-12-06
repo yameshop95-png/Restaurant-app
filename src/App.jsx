@@ -169,7 +169,10 @@ function Shop({ account, onLogout }) {
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
   const now = useNow();
   // Quét toàn bộ đơn: chỉ tính lại khi đơn hoặc mốc giờ đổi (now nhảy mỗi 30 giây), render khác dùng lại
-  const upcoming = useMemo(() => upcomingOrders(orders, now, 60), [orders, now]);
+  const upcoming = useMemo(
+    () => upcomingOrders(orders, now, 60, settings.webOrdering ?? null),
+    [orders, now, settings.webOrdering],
+  );
 
   // Kêu + rung một lần khi đơn vào mốc "còn ≤ 30 phút" và một lần nữa khi trễ giờ.
   // Lần đầu mở app chỉ ghi nhận các đơn đang gấp, không kêu.
@@ -177,7 +180,7 @@ function Shop({ account, onLogout }) {
   useEffect(() => {
     if (!ordersReady) return;
     const keys = orders.flatMap((o) => {
-      const due = dueInfo(o, now);
+      const due = dueInfo(o, now, settings.webOrdering ?? null);
       return due ? [`${o.id}:${due.level}`] : [];
     });
     if (!notified.current) {
@@ -187,7 +190,7 @@ function Shop({ account, onLogout }) {
     const fresh = keys.filter((k) => !notified.current.has(k));
     fresh.forEach((k) => notified.current.add(k));
     if (fresh.length && settings.dueSound) alertBeep();
-  }, [orders, ordersReady, now, settings.dueSound]);
+  }, [orders, ordersReady, now, settings.dueSound, settings.webOrdering]);
 
   // Đơn khách đặt qua website: kêu + hiện thông báo nổi.
   // Đơn web còn "chưa nhận" (chờ xử lý, chưa ai bấm Nhận đơn) luôn được báo, kể cả đơn đến lúc app đang tắt
