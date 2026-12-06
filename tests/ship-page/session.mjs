@@ -68,8 +68,8 @@ const ordersSrc = read('src/pages/OrdersPage.jsx');
 check('OrdersPage.jsx: nút nổi Tạo đơn bọc {!routeAllowed && (...)}',
   /\{!routeAllowed && \(\s*<button\s+onClick=\{\(\) => setCreating\(true\)\}/.test(ordersSrc));
 const rpSrc = read('src/components/RoutePlanner.jsx');
-check('RoutePlanner.jsx: khối chờ mang đi dùng planRouteByArea để sắp',
-  rpSrc.includes('planRouteByArea(list, geoReady, start, now, { homeSide })'));
+check('RoutePlanner.jsx: khối chờ mang đi dùng planRouteByArea để sắp (kèm webOrdering cho hạn chót A5)',
+  rpSrc.includes('planRouteByArea(list, geoReady, start, now, { homeSide, webOrdering })'));
 check('RoutePlanner.jsx: có dòng chú thích thứ tự giao',
   rpSrc.includes('Xếp theo thứ tự giao — chất đơn số 1 lên xe sau cùng (lấy ra đầu tiên).'));
 

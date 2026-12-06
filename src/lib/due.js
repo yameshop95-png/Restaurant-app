@@ -3,12 +3,47 @@ export const SOON_MINUTES = 30;
 
 const ACTIVE = new Set(['pending', 'done']);
 
+// ── Khung giờ giao của đơn web (A5, audit 06/12) ──────────────────────────
+// Đơn web GIAO HÀNG không hẹn một giờ cụ thể: khách được hứa cả khung
+// (mặc định 08:00–12:00). deliverAt = giờ BẮT ĐẦU khung, deliverBy = giờ
+// CUỐI khung (cuối cửa sổ giao, đọc từ deliveryEnd trong Cài đặt website).
+// Mốc "trễ" của đơn có khung là deliverBy, không phải deliverAt — trước A5
+// mọi đơn web bị báo "Trễ" ngay từ 08:00 dù vẫn trong khung hứa với khách.
+// Đơn hẹn giờ cụ thể (đơn tay, đơn đến lấy) giữ nguyên mốc deliverAt.
+export const DEFAULT_DELIVERY_END = '12:00';
+
+// Đơn có khung giờ giao? Có deliverBy, hoặc đơn web giao hàng cũ chưa kịp
+// lưu deliverBy (đơn tạo trước PR #113-4).
+export function isWindowedOrder(order) {
+  return !!order && order.type === 'delivery' && (!!order.deliverBy || order.source === 'web');
+}
+
+// Mốc phải giao XONG của một đơn (ISO string) — hạn chót dùng cho báo trễ,
+// xếp lộ trình và gom đợt:
+//  - có deliverBy → chính nó;
+//  - đơn web giao hàng cũ chưa có deliverBy → giờ cuối khung theo Cài đặt
+//    HIỆN TẠI (webOrdering.deliveryEnd, mặc định 12:00) đặt lên ngày của
+//    deliverAt;
+//  - còn lại → deliverAt (giờ hẹn cụ thể).
+export function deadlineOf(order, webOrdering = null) {
+  if (!order?.deliverAt) return null;
+  if (order.deliverBy) return order.deliverBy;
+  if (isWindowedOrder(order)) {
+    const end = webOrdering?.deliveryEnd || DEFAULT_DELIVERY_END;
+    const [h, m] = String(end).split(':').map(Number);
+    const d = new Date(order.deliverAt);
+    d.setHours(Number.isFinite(h) ? h : 12, Number.isFinite(m) ? m : 0, 0, 0);
+    return d.toISOString();
+  }
+  return order.deliverAt;
+}
+
 // null: chưa cần lo · { level: 'soon', minutes } còn ≤ 30 phút · { level: 'overdue', minutes } đã trễ
-export function dueInfo(order, now) {
+export function dueInfo(order, now, webOrdering = null) {
   // Đơn "chưa hẹn giờ" (timeTbd): giờ trong deliverAt chỉ là giờ giữ chỗ theo
   // ngày — không bao giờ báo trễ/sắp tới giờ vì nó (F1, Claude audit PR #115)
   if (!order.deliverAt || order.timeTbd || !ACTIVE.has(order.status)) return null;
-  const minutes = Math.round((new Date(order.deliverAt) - now) / 60000);
+  const minutes = Math.round((new Date(deadlineOf(order, webOrdering)) - now) / 60000);
   if (minutes < 0) return { level: 'overdue', minutes: -minutes };
   if (minutes <= SOON_MINUTES) return { level: 'soon', minutes };
   return null;
@@ -20,12 +55,13 @@ export function formatDue({ level, minutes }) {
   return minutes === 0 ? 'Đến giờ giao' : `Còn ${span}`;
 }
 
-// Đơn cần giao trong `withinMinutes` tới (kể cả đơn đã trễ), giờ giao sớm nhất trước
-export function upcomingOrders(orders, now, withinMinutes = 60) {
+// Đơn cần giao trong `withinMinutes` tới (kể cả đơn đã trễ), hạn chót sớm nhất
+// trước — đơn có khung giờ tính theo giờ cuối khung (deadlineOf, A5)
+export function upcomingOrders(orders, now, withinMinutes = 60, webOrdering = null) {
   const limit = now.getTime() + withinMinutes * 60000;
   return orders
-    .filter((o) => o.deliverAt && !o.timeTbd && ACTIVE.has(o.status) && new Date(o.deliverAt).getTime() <= limit)
-    .sort((a, b) => a.deliverAt.localeCompare(b.deliverAt));
+    .filter((o) => o.deliverAt && !o.timeTbd && ACTIVE.has(o.status) && new Date(deadlineOf(o, webOrdering)).getTime() <= limit)
+    .sort((a, b) => deadlineOf(a, webOrdering).localeCompare(deadlineOf(b, webOrdering)));
 }
 
 // Tiếng "bíp bíp" to và dài hơn bằng Web Audio (không cần file âm thanh) + rung nếu máy hỗ trợ.

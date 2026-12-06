@@ -3,9 +3,13 @@
 //   2. Theo vùng: trong một khung giờ, giao hết một vùng (suburb) rồi mới sang vùng khác.
 //   3. Gần trước xa sau: luôn chọn điểm gần vị trí hiện tại nhất (tính từ GPS, rồi từ điểm vừa giao).
 //
-// Từ 24/11 lộ trình mặc định xếp THEO KHU VỰC (planRouteByArea bên dưới); cách xếp theo
-// khung giờ ở đây vẫn giữ làm lựa chọn "Theo giờ" và cho đợt nấu (batches.js).
+// Từ PR #113-4 (B7, Paul chốt 06/12): màn lộ trình hằng ngày chỉ còn MỘT cách
+// xếp — theo khu vực có ràng buộc khung giờ (planRouteByArea bên dưới); lựa
+// chọn cách xếp nằm trong Cài đặt (settings.routeMode), không còn công tắc
+// trên màn lộ trình. Cách xếp theo khung giờ ở đây vẫn giữ cho đợt nấu
+// (batches.js) và cho lựa chọn "Theo giờ hẹn" trong Cài đặt.
 import { distanceKm } from './geo';
+import { deadlineOf } from './due';
 import { DEFAULT_ZONES, matchZone } from './shippingZones';
 
 export const SLOT_OPTIONS = [15, 30, 60];
@@ -13,8 +17,12 @@ export const SLOT_OPTIONS = [15, 30, 60];
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (t) => `${pad(t.getHours())}:${pad(t.getMinutes())}`;
 
-function slotOf(order, now, slotMinutes) {
-  const t = new Date(order.deliverAt).getTime();
+// Khung giờ của một đơn tính theo HẠN CHÓT (deadlineOf trong lib/due, A5):
+// đơn web có khung giao thì hạn là giờ cuối khung (deliverBy), đơn hẹn giờ
+// cụ thể giữ giờ hẹn. Nhờ vậy đơn web không rơi vào khung "Đã trễ giờ" ngay
+// từ giờ mở khung như trước.
+function slotOf(order, now, slotMinutes, webOrdering = null) {
+  const t = new Date(deadlineOf(order, webOrdering)).getTime();
   if (t < now.getTime()) return { key: -Infinity, label: 'Đã trễ giờ' };
   const slotMs = slotMinutes * 60000;
   // Chia khung tính từ nửa đêm theo giờ máy, để khung 60 phút luôn bắt đầu ở phút :00
@@ -34,10 +42,14 @@ function slotOf(order, now, slotMinutes) {
 }
 
 // geo: Map orderId -> { lat, lng, zone } | null (không tìm thấy trên bản đồ)
-export function planRoute(orders, geo, start, now = new Date(), slotMinutes = 30) {
+// webOrdering: cài đặt website (để suy giờ cuối khung cho đơn web cũ chưa có
+// deliverBy — xem deadlineOf trong lib/due)
+export function planRoute(orders, geo, start, now = new Date(), slotMinutes = 30, webOrdering = null) {
   const slots = new Map();
-  for (const o of [...orders].sort((a, b) => a.deliverAt.localeCompare(b.deliverAt))) {
-    const s = slotOf(o, now, slotMinutes);
+  const byDeadline = (a, b) =>
+    deadlineOf(a, webOrdering).localeCompare(deadlineOf(b, webOrdering)) || a.deliverAt.localeCompare(b.deliverAt);
+  for (const o of [...orders].sort(byDeadline)) {
+    const s = slotOf(o, now, slotMinutes, webOrdering);
     if (!slots.has(s.key)) slots.set(s.key, { label: s.label, overdue: s.key === -Infinity, orders: [] });
     slots.get(s.key).orders.push(o);
   }
@@ -137,17 +149,22 @@ function tour(list, geo, pos) {
 const crossTimeOf = (iso) => new Date(iso).setHours(CROSS_HOUR, 0, 0, 0);
 const byTime = (a, b) => (a.deliverAt ?? '').localeCompare(b.deliverAt ?? '');
 
-// options: { homeSide: 'vic' | 'nsw' (bên có quán, mặc định Wodonga) }
+// options: { homeSide: 'vic' | 'nsw' (bên có quán, mặc định Wodonga),
+//            webOrdering: cài đặt website — "đơn gấp" và mốc trễ tính theo HẠN
+//            CHÓT (deadlineOf, A5): đơn web bên kia sông có khung tới 12:00 thì
+//            KHÔNG gấp dù deliverAt ghi 08:00; đơn hẹn giờ cụ thể trước 10:00
+//            vẫn là đơn gấp như cũ }
 // Trả cùng dạng với planRoute: { slots: [{ label, overdue, stops }], totalKm }
-export function planRouteByArea(orders, geo, start, now = new Date(), { homeSide = 'vic' } = {}) {
+export function planRouteByArea(orders, geo, start, now = new Date(), { homeSide = 'vic', webOrdering = null } = {}) {
   const sideCache = new Map(orders.map((o) => [o.id, sideOf(o.customer?.address, geo.get(o.id))]));
   const isHome = (o) => (sideCache.get(o.id) ?? homeSide) === homeSide;
   const located = (o) => !!geo.get(o.id);
+  const dl = (o) => deadlineOf(o, webOrdering);
 
   const sorted = [...orders].sort(byTime);
   const home = sorted.filter(isHome);
   const away = sorted.filter((o) => !isHome(o));
-  const urgent = away.filter((o) => o.deliverAt && new Date(o.deliverAt).getTime() < crossTimeOf(o.deliverAt));
+  const urgent = away.filter((o) => o.deliverAt && new Date(dl(o)).getTime() < crossTimeOf(dl(o)));
   const later = away.filter((o) => !urgent.includes(o));
 
   const homeTour = tour(home.filter(located), geo, start);
@@ -174,7 +191,7 @@ export function planRouteByArea(orders, geo, start, now = new Date(), { homeSide
       let late = false;
       for (const st of seq) {
         t += (st.km != null ? legMinutes(st.km) : 0) * 60000;
-        if (urgent.includes(st.order) && t > new Date(st.order.deliverAt).getTime() + GRACE_MIN * 60000) late = true;
+        if (urgent.includes(st.order) && t > new Date(dl(st.order)).getTime() + GRACE_MIN * 60000) late = true;
         t += MINUTES_PER_STOP * 60000;
       }
       return late;

@@ -1,7 +1,12 @@
 // Test gom đợt giao tự động (src/lib/batches.js) — Giai đoạn 2 quy trình giao hàng.
-// Dữ liệu giả quanh ngày giao Thứ Bảy 21/11/2026, giờ chốt 22:00 tối thứ Sáu 20/11.
+// Dữ liệu giả quanh ngày giao Thứ Bảy 21/11/2026. Giờ chốt đọc từ
+// webOrdering.deliveryCutoff (D-f, PR #113-4): các mục cũ ghim tường minh
+// '22:00' như nhịp quán vẫn chạy; mục 9 kiểm giờ chốt đổi theo Cài đặt.
 // Chạy qua run.mjs (npm run test:batches).
-import { BATCH_MAX, computeBatches, isCookingOrder, isInboxOrder, isLateOrder } from '../../src/lib/batches.js';
+import { BATCH_MAX, computeBatches, isCookingOrder, isInboxOrder, isLateOrder, lateCutoffOf } from '../../src/lib/batches.js';
+import { deadlineOf } from '../../src/lib/due.js';
+
+const WEB22 = { deliveryCutoff: '22:00', deliveryEnd: '12:00' };
 
 let passed = 0;
 let failed = 0;
@@ -81,24 +86,27 @@ const delivery = (id, deliverAt, createdAt, extra = {}) => ({
   const { batches, byOrder } = computeBatches(orders);
   check('thứ tự giờ: orderIds = sớm → giữa → muộn', batches[0].orderIds.join(',') === 'som,giua,muon');
   check('thứ tự giờ: vị trí khớp thứ tự', byOrder.get('som').positionInBatch === 1 && byOrder.get('muon').positionInBatch === 3);
+  // A5: đơn web là đơn có KHUNG — firstTime = giờ mở khung sớm nhất, lastTime =
+  // giờ CUỐI khung theo Cài đặt (12:00), không còn "08:00–08:00" như trước.
   check(
-    'thứ tự giờ: firstTime/lastTime của đợt',
-    batches[0].firstTime === orders[1].deliverAt && batches[0].lastTime === orders[0].deliverAt,
+    'thứ tự giờ: firstTime = giờ hẹn sớm nhất, lastTime = cuối khung của đơn web (A5)',
+    batches[0].firstTime === orders[1].deliverAt && batches[0].lastTime === at(2026, 10, 21, 12, 0),
   );
 }
 
-// 5) Đơn trễ: tạo sau 22:00 tối hôm trước ngày giao → loại khỏi đợt, vào nhóm trễ
+// 5) Đơn trễ: tạo sau giờ chốt (ghim 22:00 qua Cài đặt) tối hôm trước ngày giao
+//    → loại khỏi đợt, vào nhóm trễ
 {
   const sat8 = at(2026, 10, 21, 8, 0); // giao Thứ Bảy 21/11 08:00, chốt 22:00 thứ Sáu 20/11
   const truoc = delivery('truoc', sat8, at(2026, 10, 20, 21, 59));
   const dung22 = delivery('dung22', sat8, at(2026, 10, 20, 22, 0));
   const sau = delivery('sau', sat8, at(2026, 10, 20, 22, 30));
   const sangT7 = delivery('sangT7', sat8, at(2026, 10, 21, 6, 30));
-  check('trễ: tạo 21:59 hôm trước → không trễ', !isLateOrder(truoc));
-  check('trễ: tạo đúng 22:00 → không trễ (chỉ sau 22:00 mới trễ)', !isLateOrder(dung22));
-  check('trễ: tạo 22:30 hôm trước → trễ', isLateOrder(sau));
-  check('trễ: tạo sáng ngày giao → trễ', isLateOrder(sangT7));
-  const { byOrder, batches, lateIds, lateCount } = computeBatches([truoc, dung22, sau, sangT7]);
+  check('trễ: tạo 21:59 hôm trước → không trễ', !isLateOrder(truoc, WEB22));
+  check('trễ: tạo đúng 22:00 → không trễ (chỉ sau 22:00 mới trễ)', !isLateOrder(dung22, WEB22));
+  check('trễ: tạo 22:30 hôm trước → trễ', isLateOrder(sau, WEB22));
+  check('trễ: tạo sáng ngày giao → trễ', isLateOrder(sangT7, WEB22));
+  const { byOrder, batches, lateIds, lateCount } = computeBatches([truoc, dung22, sau, sangT7], new Map(), WEB22);
   check('trễ: lateCount = 2', lateCount === 2);
   check('trễ: đơn trễ không có đợt', !byOrder.has('sau') && !byOrder.has('sangT7') && lateIds.has('sau') && lateIds.has('sangT7'));
   check('trễ: đơn đúng hạn vẫn vào đợt', batches.length === 1 && batches[0].count === 2);
@@ -139,6 +147,47 @@ const delivery = (id, deliverAt, createdAt, extra = {}) => ({
     check(`trạm: ${name} → ${want}`, inbox === (want === 'inbox') && cooking === (want === 'cooking'));
     check(`trạm: ${name} → không thuộc cả hai trạm`, !(inbox && cooking));
   }
+}
+
+// 9) D-f: giờ chốt đọc từ webOrdering.deliveryCutoff — đổi Cài đặt là "đơn
+//    trễ" đổi theo, không viết cứng. Mặc định (chưa cài) = 20:00 như
+//    WebOrderingSettings và SQL.
+{
+  const sat8 = at(2026, 10, 21, 8, 0);
+  const tao2129 = delivery('tao2129', sat8, at(2026, 10, 20, 21, 29));
+  const tao2130 = delivery('tao2130', sat8, at(2026, 10, 20, 21, 30));
+  check('D-f: chốt 21:30 → tạo 21:29 không trễ', !isLateOrder(tao2129, { deliveryCutoff: '21:30' }));
+  check('D-f: chốt 21:30 → tạo 21:30+ (21:31) là trễ', isLateOrder(delivery('tao2131', sat8, at(2026, 10, 20, 21, 31)), { deliveryCutoff: '21:30' }));
+  check('D-f: chốt 22:00 → tạo 21:30 không trễ', !isLateOrder(tao2130, WEB22));
+  check('D-f: mặc định không cài → chốt 20:00, tạo 21:30 là trễ', isLateOrder(tao2130));
+  check('D-f: mặc định không cài → tạo 19:59 không trễ', !isLateOrder(delivery('tao1959', sat8, at(2026, 10, 20, 19, 59))));
+  check(
+    'D-f: lateCutoffOf trả đúng mốc tối hôm trước',
+    lateCutoffOf(sat8, WEB22).getTime() === new Date(2026, 10, 20, 22, 0).getTime(),
+  );
+  const { lateCount } = computeBatches([delivery('tao2131b', sat8, at(2026, 10, 20, 21, 31))], new Map(), { deliveryCutoff: '21:30' });
+  check('D-f: computeBatches dùng cùng giờ chốt của Cài đặt', lateCount === 1);
+}
+
+// 10) A5: hạn chót (deadlineOf) — đơn web dùng giờ cuối khung, đơn hẹn giờ cụ
+//     thể giữ nguyên; đợt của đơn web hiện khung đầy đủ
+{
+  const sat8 = at(2026, 10, 21, 8, 0);
+  const webMoi = delivery('webMoi', sat8, at(2026, 10, 19, 9), { deliverBy: at(2026, 10, 21, 12, 0) });
+  const webCu = delivery('webCu', sat8, at(2026, 10, 19, 9));
+  const donTay = delivery('donTay', at(2026, 10, 21, 9, 15), at(2026, 10, 19, 9), { source: 'staff' });
+  check('A5: có deliverBy → hạn chót = deliverBy', deadlineOf(webMoi, WEB22) === webMoi.deliverBy);
+  check('A5: web cũ không deliverBy → hạn chót = cuối khung theo Cài đặt (12:00)', deadlineOf(webCu, WEB22) === at(2026, 10, 21, 12, 0));
+  check(
+    'A5: web cũ + Cài đặt đổi khung tới 11:00 → hạn chót 11:00',
+    deadlineOf(webCu, { deliveryEnd: '11:00' }) === at(2026, 10, 21, 11, 0),
+  );
+  check('A5: đơn tay hẹn 9:15 → hạn chót giữ 9:15', deadlineOf(donTay, WEB22) === donTay.deliverAt);
+  const { batches } = computeBatches([webMoi, donTay], new Map(), WEB22);
+  check(
+    'A5: nhãn đợt = 08:00 → 12:00 (khung đầy đủ, không còn 08:00–08:00)',
+    batches[0].firstTime === sat8 && batches[0].lastTime === at(2026, 10, 21, 12, 0),
+  );
 }
 
 console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} trượt`);

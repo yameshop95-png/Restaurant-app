@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { AlarmClock, Banknote, Check, Clock, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
-import { dueInfo, formatDue } from '../lib/due';
+import { deadlineOf, dueInfo, formatDue, isWindowedOrder } from '../lib/due';
 import { cachedGeocode, currentPosition, directionsUrl, geocode, routeSegments } from '../lib/geo';
 import { geoRecordFor, storedGeoOf } from '../lib/orderGeo';
 import { isShippedToday, PAYMENT_METHODS } from '../lib/orderStatus';
@@ -58,24 +58,14 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   const [choosingPayId, setChoosingPayId] = useState(null);
   const [start, setStart] = useState(null); // { lat, lng, label, kind: 'gps' | 'shop' }
   const [slotMinutes, setSlotMinutes] = useState(30);
-  // 'time': ưu tiên khung giờ giao trước, trong khung tối ưu quãng đường (mặc định,
-  // ý Paul 4/12/2026 — thay mặc định 'area' hôm 24/11); 'area': bên Wodonga trước,
-  // ~10:00 mới qua Albury – Lavington. Máy nào đã tự chọn 'area' thì giữ lựa chọn đó.
-  const [mode, setMode] = useState(() => {
-    try {
-      return localStorage.getItem('routeMode') === 'area' ? 'area' : 'time';
-    } catch {
-      return 'time';
-    }
-  });
-  const chooseMode = (m) => {
-    setMode(m);
-    try {
-      localStorage.setItem('routeMode', m);
-    } catch {
-      /* không lưu được thì thôi */
-    }
-  };
+  // B7 (PR #113-4, Paul chốt 06/12): màn lộ trình KHÔNG còn công tắc chọn cách
+  // xếp — cách xếp đọc từ Cài đặt (settings.routeMode, mặc định 'area': theo
+  // khu vực có ràng buộc khung giờ, thay mặc định "Theo giờ" của PR #112).
+  // 'area': bên Wodonga trước, ~10:00 mới qua Albury – Lavington, đơn gấp tính
+  // theo hạn chót (A5). 'time': ưu tiên khung giờ giao trước (chỉ khi chủ quán
+  // đổi trong Cài đặt).
+  const mode = settings?.routeMode === 'time' ? 'time' : 'area';
+  const webOrdering = settings?.webOrdering ?? null;
   const homeSide = sideOf(settings?.shopAddress) ?? 'vic';
   const [state, setState] = useState({ status: 'idle' });
   // Tăng sau mỗi lần tra địa chỉ để đọc lại kết quả đã lưu
@@ -138,8 +128,8 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   const plan = useMemo(() => {
     const base =
       mode === 'area'
-        ? planRouteByArea(plannable, geo, start, now, { homeSide })
-        : planRoute(plannable, geo, start, now, slotMinutes);
+        ? planRouteByArea(plannable, geo, start, now, { homeSide, webOrdering })
+        : planRoute(plannable, geo, start, now, slotMinutes, webOrdering);
     if (!noTime.length) return base;
     const firstIndex = base.slots.reduce((n, s) => n + s.stops.length, 0);
     const extra = {
@@ -148,7 +138,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
       stops: noTime.map((o, i) => ({ order: o, geo: geo.get(o.id) ?? null, distanceKm: null, index: firstIndex + i + 1 })),
     };
     return { slots: [...base.slots, extra], totalKm: base.totalKm };
-  }, [plannable, noTime, geo, start, now, slotMinutes, mode, homeSide]);
+  }, [plannable, noTime, geo, start, now, slotMinutes, mode, homeSide, webOrdering]);
   const stops = plan.slots.flatMap((s) => s.stops);
   const located = stops.filter((s) => s.geo);
 
@@ -351,14 +341,14 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
       const hit = cachedGeocode(o.customer.address);
       geoReady.set(o.id, hit && !hit.notFound ? hit : null);
     }
-    const ordered = planRouteByArea(list, geoReady, start, now, { homeSide }).slots.flatMap((slot) =>
+    const ordered = planRouteByArea(list, geoReady, start, now, { homeSide, webOrdering }).slots.flatMap((slot) =>
       slot.stops.map((x) => x.order),
     );
     const seen = new Set(ordered.map((o) => o.id));
     // Đơn nào không lọt vào slot nào (không theo logic thường của planRouteByArea)
     // thì giữ ở cuối theo giờ hẹn để không biến mất khỏi khối.
     return [...ordered, ...list.filter((o) => !seen.has(o.id)).sort(byTime)];
-  }, [orders, mode, start, now, homeSide, geoVersion]);
+  }, [orders, mode, start, now, homeSide, geoVersion, webOrdering]);
   const takeAllReady = () => {
     if (!window.confirm(`Mang đi tất cả ${ready.length} đơn?`)) return;
     for (const o of ready) onSetStatus(o.id, 'delivering');
@@ -384,7 +374,13 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
               <p className="truncate text-sm text-slate-600">
                 {shortAddress(order.customer?.address)}
                 {order.deliverAt && !order.timeTbd ? (
-                  <span className="font-semibold text-blue-700"> · Giao {hhmm(order.deliverAt)}</span>
+                  <span className="font-semibold text-blue-700">
+                    {' '}
+                    · Giao{' '}
+                    {isWindowedOrder(order)
+                      ? `${hhmm(order.deliverAt)}–${hhmm(deadlineOf(order, webOrdering))}`
+                      : hhmm(order.deliverAt)}
+                  </span>
                 ) : (
                   <span> · Chưa có giờ giao</span>
                 )}
@@ -441,26 +437,16 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
         </section>
       )}
       <section className="space-y-3 rounded-3xl border border-slate-200 bg-card p-4 shadow-sm">
-        <div className="flex rounded-2xl bg-slate-100 p-1 text-sm font-semibold">
-          {[
-            ['area', 'Theo khu vực'],
-            ['time', 'Theo giờ hẹn'],
-          ].map(([m, label]) => (
-            <button
-              key={m}
-              onClick={() => chooseMode(m)}
-              className={`flex-1 rounded-xl py-2 ${mode === m ? 'bg-card text-slate-900 shadow-sm' : 'text-slate-500'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {/* B7: không còn công tắc đổi cách xếp ở màn hằng ngày — cách xếp chọn
+            trong Cài đặt (settings.routeMode). Ở đây chỉ ghi cách đang áp dụng. */}
         {mode === 'area' ? (
           <p className="text-sm text-slate-600">
-            Giao hết <b>bên {homeSide === 'vic' ? 'Wodonga' : 'Albury'}</b> trước → khoảng{' '}
+            Xếp <b>theo khu vực, có ràng buộc khung giờ</b> (đổi cách xếp trong Cài đặt): giao hết{' '}
+            <b>bên {homeSide === 'vic' ? 'Wodonga' : 'Albury'}</b> trước → khoảng{' '}
             <b>{String(CROSS_HOUR).padStart(2, '0')}:00</b> mới qua sông giao{' '}
-            <b>{homeSide === 'vic' ? 'Albury – Lavington' : 'Wodonga'}</b>. Đơn bên kia sông hẹn trước{' '}
-            {String(CROSS_HOUR).padStart(2, '0')}:00 được chèn vào lúc vẫn kịp giờ. Trong mỗi bên: gần trước, xa sau.
+            <b>{homeSide === 'vic' ? 'Albury – Lavington' : 'Wodonga'}</b>. Đơn bên kia sông có hạn chót trước{' '}
+            {String(CROSS_HOUR).padStart(2, '0')}:00 được chèn vào lúc vẫn kịp giờ (đơn web tính theo giờ cuối
+            khung giao). Trong mỗi bên: gần trước, xa sau.
           </p>
         ) : (
           <>
@@ -571,7 +557,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
           </h2>
           <ol className="divide-y divide-slate-100">
             {slot.stops.map(({ order, geo: g, distanceKm, index }, i) => {
-              const due = dueInfo(order, now);
+              const due = dueInfo(order, now, webOrdering);
               const newZone = g?.zone && slot.stops[i - 1]?.geo?.zone !== g.zone;
               return (
                 <li key={order.id} className="px-4 py-3">
@@ -590,7 +576,11 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                       </p>
                       <p className="flex flex-wrap items-center gap-x-2 text-sm">
                         {order.deliverAt && !order.timeTbd ? (
-                          <span className="font-semibold text-blue-700">Giao {hhmm(order.deliverAt)}</span>
+                          <span className="font-semibold text-blue-700">
+                            {isWindowedOrder(order)
+                              ? `Giao ${hhmm(order.deliverAt)}–${hhmm(deadlineOf(order, webOrdering))}`
+                              : `Giao ${hhmm(order.deliverAt)}`}
+                          </span>
                         ) : (
                           <span className="font-semibold text-amber-700">Chưa có giờ giao</span>
                         )}

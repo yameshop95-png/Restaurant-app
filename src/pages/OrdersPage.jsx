@@ -897,8 +897,8 @@ export default function OrdersPage({
       if (o.type !== 'delivery' || !o.customer?.address) continue;
       geo.set(o.id, storedGeoOf(o));
     }
-    return computeBatches(visible, geo);
-  }, [cookingView, visible]);
+    return computeBatches(visible, geo, settings?.webOrdering ?? null);
+  }, [cookingView, visible, settings?.webOrdering]);
 
   // Tự tra toạ độ cho các đơn giao đang hoạt động (chờ xử lý / chờ nấu / đang giao)
   // chưa có toạ độ lưu trên đơn, rồi LƯU LÊN ĐƠN để mọi máy dùng chung: máy nào tra

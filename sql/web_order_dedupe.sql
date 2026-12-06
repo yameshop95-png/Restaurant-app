@@ -10,6 +10,13 @@
 -- đặt được 0,5 kg / 1,5 kg Bánh cuốn, Bánh ướt trên website. Giao diện chỉ cho hai món
 -- đó chọn nửa ký; máy chủ nhận bước 0,5 cho mọi món vì quán luôn xác nhận tay từng đơn
 -- web trước khi làm. Chạy lại file này sau khi gộp PR #106 để hàm trên máy chủ ăn khớp.
+--
+-- CẬP NHẬT PR #113-4 (A5): đơn GIAO HÀNG lưu thêm 'deliverBy' = giờ CUỐI khung giao
+-- (ngày giao + deliveryEnd trong Cài đặt website, mặc định 12:00) để app dùng làm
+-- hạn chót thay cho deliverAt (giờ ĐẦU khung). Tương thích ngược: app cũ không đọc
+-- deliverBy nên chạy file này TRƯỚC hay SAU deploy đều được; đơn cũ không có
+-- deliverBy thì app tự suy giờ cuối khung từ Cài đặt hiện tại. Chạy lại file này
+-- (toàn bộ, như mọi lần) sau khi gộp PR #113-4.
 -- =====================================================================
 
 create index if not exists orders_client_key_idx on public.orders ((data ->> 'clientKey'))
@@ -62,7 +69,7 @@ begin
         'fee', coalesce((prev.data ->> 'shippingFee')::numeric, 0),
         'total', (select coalesce(sum((i ->> 'price')::numeric * (i ->> 'qty')::numeric), 0) from jsonb_array_elements(prev.data -> 'items') i)
                  + coalesce((prev.data ->> 'shippingFee')::numeric, 0),
-        'deliverAt', prev.data ->> 'deliverAt', 'duplicate', true);
+        'deliverAt', prev.data ->> 'deliverAt', 'deliverBy', prev.data ->> 'deliverBy', 'duplicate', true);
     end if;
   end if;
 
@@ -162,7 +169,12 @@ begin
     'createdBy', 'Website',
     'source', 'web',
     'lang', case when payload ->> 'lang' in ('vi', 'en') then payload ->> 'lang' else 'en' end
-  ) || case when ckey is not null then jsonb_build_object('clientKey', ckey) else '{}'::jsonb end)
+  ) || case when ckey is not null then jsonb_build_object('clientKey', ckey) else '{}'::jsonb end
+    -- A5: giờ cuối khung giao cho đơn giao hàng = ngày giao (theo giờ quán) + deliveryEnd,
+    -- đổi về UTC dạng ISO như deliverAt ở trên. Đơn đến lấy không có deliverBy.
+    || case when typ = 'delivery' then jsonb_build_object(
+         'deliverBy', to_char(((local_due::date + dend) at time zone tz) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+       else '{}'::jsonb end)
   returning number into num;
 
   -- Khách tích "Đồng ý nhận tin nhắn": ghi lại thời điểm và nguồn. Không tích thì giữ nguyên lựa chọn cũ.
@@ -184,10 +196,15 @@ begin
   end if;
 
   return jsonb_build_object('number', num, 'subtotal', subtotal, 'fee', fee, 'total', subtotal + fee,
-    'deliverAt', due, 'zone', z ->> 'name');
+    'deliverAt', due,
+    'deliverBy', case when typ = 'delivery'
+      then to_char(((local_due::date + dend) at time zone tz) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      else null end,
+    'zone', z ->> 'name');
 end $$;
 revoke execute on function public.place_web_order(jsonb) from public;
 grant execute on function public.place_web_order(jsonb) to anon, authenticated;
 
--- Kiểm tra: phải ra true
-select pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%clientKey%' as "đã bật chống trùng";
+-- Kiểm tra: cả hai phải ra true
+select pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%clientKey%' as "đã bật chống trùng",
+       pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%deliverBy%' as "đã bật giờ cuối khung (A5)";
