@@ -73,7 +73,7 @@ check('D-c: unpaidSummary cộng tiền qua orderTotal (món + ship − giảm)'
   const routeSrc = read('src/components/RoutePlanner.jsx');
   check("D-c: RoutePlanner tính chưa thu chuyến qua unpaidSummary kỳ 'trip'", routeSrc.includes("unpaidSummary(") && routeSrc.includes("'trip'"));
   const opsSrc = read('src/lib/opsReport.js');
-  check("D-c: Công nợ qua unpaidOrders kỳ 'all'", opsSrc.includes("unpaidOrders(orders, 'all'"));
+  check("D-c/H1: Công nợ qua unpaidOrders kỳ 'due' (chỉ đơn đã tới ngày giao + đã giao/xong)", opsSrc.includes("unpaidOrders(orders, 'due'"));
 }
 
 // --- A9: Công nợ từ ngày giao, quá 7 ngày gắn cờ đỏ ---
@@ -89,6 +89,25 @@ check('D-c: unpaidSummary cộng tiền qua orderTotal (món + ship − giảm)'
   check('A9: tuổi tính từ ngày giao — tạo 01/10 nhưng giao 04/12 → 1 ngày, chưa quá hạn', debt.groups.find((g) => g.name === 'Nợ Giao')?.ageDays === 1 && debt.groups.find((g) => g.name === 'Nợ Giao')?.overdue === false);
   const opsCardsSrc = read('src/components/OpsCards.jsx');
   check('A9: thẻ Công nợ tô đỏ nhóm quá hạn + nhãn "Quá 7 ngày"', opsCardsSrc.includes('g.overdue') && opsCardsSrc.includes('Quá 7 ngày') && opsCardsSrc.includes('tính từ ngày giao'));
+}
+
+// --- H1 (audit vòng 1 PR 3): Công nợ KHÔNG tính đơn chưa tới ngày giao ---
+{
+  // "Bây giờ" của khối này: thứ Bảy 12/12/2026 12:00
+  const NOWH = new Date(2026, 11, 12, 12, 0);
+  const futurePending = mk({ id: 'h-future', status: 'pending', customer: { name: 'Khách Tương Lai', phone: '0400444000', address: '' }, deliverAt: at(12, 19, 8), createdAt: at(12, 10) });
+  const futureShipped = mk({ id: 'h-future-ship', status: 'shipped', customer: { name: 'Khách Tương Lai', phone: '0400444000', address: '' }, deliverAt: at(12, 19, 8), createdAt: at(12, 10) });
+  const todayShipped = mk({ id: 'h-today', status: 'shipped', customer: { name: 'Khách Hôm Nay', phone: '0400555000', address: '' }, deliverAt: at(12, 12, 8), createdAt: at(12, 10), shippedAt: at(12, 12, 10) });
+  const oldShipped = mk({ id: 'h-old', status: 'shipped', customer: { name: 'Khách Tám Ngày', phone: '0400666000', address: '' }, deliverAt: at(12, 4, 8), createdAt: at(12, 1), shippedAt: at(12, 4, 10) });
+  const overdueDelivering = mk({ id: 'h-delivering', status: 'delivering', customer: { name: 'Khách Đang Giao Quá Ngày', phone: '0400777000', address: '' }, deliverAt: at(12, 11, 8), createdAt: at(12, 9) });
+  const todayDelivering = mk({ id: 'h-delivering-today', status: 'delivering', customer: { name: 'Khách Đang Giao Hôm Nay', phone: '0400888000', address: '' }, deliverAt: at(12, 12, 9), createdAt: at(12, 10) });
+  const pendingDueToday = mk({ id: 'h-pending-today', status: 'pending', customer: { name: 'Khách Chờ Xử Lý', phone: '0400999000', address: '' }, deliverAt: at(12, 12, 8), createdAt: at(12, 10) });
+  const dueIds = ids(unpaidOrders([futurePending, futureShipped, todayShipped, oldShipped, overdueDelivering, todayDelivering, pendingDueToday], 'due', NOWH));
+  check("H1: kỳ 'due' — đơn tương lai (pending VÀ shipped hẹn tuần sau) + pending hôm nay + delivering hôm nay đều KHÔNG vào", dueIds === 'h-delivering,h-old,h-today');
+  const debt = debtReport([futurePending, todayShipped, oldShipped], NOWH);
+  check('H1: đơn tương lai pending 19/12 không vào Công nợ (không còn "đơn cũ nhất -8 ngày")', debt.groups.length === 2 && !debt.groups.some((g) => g.name === 'Khách Tương Lai') && debt.groups.every((g) => g.ageDays >= 0));
+  check('H1: đơn đã giao hôm nay chưa thu vào Công nợ với ageDays = 0, không quá hạn', debt.groups.find((g) => g.name === 'Khách Hôm Nay')?.ageDays === 0 && debt.groups.find((g) => g.name === 'Khách Hôm Nay')?.overdue === false);
+  check('H1: đơn giao 8 ngày trước → ageDays = 8, overdue = true (tô đỏ)', debt.groups.find((g) => g.name === 'Khách Tám Ngày')?.ageDays === 8 && debt.groups.find((g) => g.name === 'Khách Tám Ngày')?.overdue === true);
 }
 
 // --- D-e: prep gộp dishKey + chỉ đơn đã xác nhận ---

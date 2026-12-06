@@ -127,6 +127,12 @@ const debtDeliveryDate = debtReport([
 ], NOW);
 check('Công nợ: tuổi nợ tính từ ngày giao (giao 24/11 → 2 ngày dù tạo 06/11)',
   debtDeliveryDate.groups.length === 1 && debtDeliveryDate.groups[0].ageDays === 2 && debtDeliveryDate.groups[0].overdue === false);
+// H1 (audit PR 3): đơn chưa tới ngày giao không phải nợ — đơn pending giao kỳ sau
+// bị loại, và ageDays không bao giờ âm kể cả với đơn shipped hẹn giờ muộn hôm nay
+const debtFuture = debtReport([
+  mk({ id: 'debt-future', paid: false, status: 'pending', deliverAt: at(12, 5), createdAt: at(11, 25), customer: { name: 'Khách Tương Lai', phone: '0400555111', address: '' } }),
+], NOW);
+check('Công nợ (H1): đơn tương lai pending không vào, không tuổi âm', debtFuture.groups.length === 0 && debtFuture.totalDebt === 0);
 
 // ---------- Thẻ E: Xử lý đơn web ----------
 const webOrders = [

@@ -243,16 +243,19 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
 }
 
 // --- Thẻ D: Công nợ -------------------------------------------------------------
-// Không phụ thuộc kỳ: MỌI đơn chưa thu (hàm dùng chung unpaidOrders kỳ 'all',
-// D-c), tính từ NGÀY GIAO (deliverAt ?? createdAt = saleDate) — A9 audit 06/12:
+// Không phụ thuộc kỳ chọn của Báo cáo, nhưng CHỈ tính đơn ĐÃ TỚI ngày giao và
+// đã giao/đã xong (hàm dùng chung unpaidOrders kỳ 'due', D-c + H1 audit PR 3),
+// tính từ NGÀY GIAO (deliverAt ?? createdAt = saleDate) — A9 audit 06/12:
 // trước đây chỉ hiện đơn đã quá 7 ngày nên nợ mới giao cuối tuần "vô hình" tới
-// tuần sau. Nay đơn nào chưa thu cũng vào danh sách; nhóm nào có đơn quá 7 ngày
-// kể từ ngày giao thì gắn cờ `overdue` để thẻ tô đỏ.
+// tuần sau. Đơn đặt trước chưa tới ngày giao KHÔNG phải nợ (khách trả lúc nhận
+// hàng) — bản PR 3 đầu lấy kỳ 'all' nên đơn tương lai bị tính nợ với tuổi âm.
+// Nhóm nào có đơn quá 7 ngày kể từ ngày giao thì gắn cờ `overdue` để thẻ tô đỏ;
+// ageDays không bao giờ âm.
 // Gộp theo khoá khách của lib/duplicates (SĐT ≥ 8 số, không thì tên bỏ dấu) —
 // hai số điện thoại viết khác nhau (có/không khoảng trắng) vẫn là một khách.
 export function debtReport(orders, now = new Date()) {
   const groups = new Map();
-  for (const o of unpaidOrders(orders, 'all', now)) {
+  for (const o of unpaidOrders(orders, 'due', now)) {
     const sold = saleDate(o);
     const key = customerKey(o) || `order:${o.id}`;
     const g = groups.get(key) ?? {
@@ -278,7 +281,7 @@ export function debtReport(orders, now = new Date()) {
   }
   const list = [...groups.values()]
     .map((g) => {
-      const ageDays = Math.floor((now.getTime() - g.oldest.getTime()) / DAY);
+      const ageDays = Math.max(0, Math.floor((now.getTime() - g.oldest.getTime()) / DAY));
       return { ...g, ageDays, overdue: ageDays > 7 };
     })
     .sort((a, b) => b.total - a.total);

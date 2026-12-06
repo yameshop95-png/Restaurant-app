@@ -20,7 +20,11 @@ export function startOfWeek(now = new Date()) {
 //   'trip'  — đã giao xong HÔM NAY theo shippedAt (điểm dừng / chuyến hôm nay)
 //   'week'  — ngày bán (saleDate) trong tuần này (Màn hình chính)
 //   'older' — ngày bán trước tuần này (Màn hình chính: nợ các tuần trước)
-//   'all'   — mọi đơn chưa thu (Công nợ, tính từ ngày giao)
+//   'all'   — mọi đơn chưa thu chưa huỷ
+//   'due'   — ĐÃ TỚI ngày giao và đã giao/đã xong (shipped/done/failed, hoặc
+//             delivering đã quá ngày giao): chỉ những đơn này mới là NỢ thật
+//             (Công nợ, H1 audit PR 3) — đơn đặt trước cho tuần sau, dù chưa
+//             trả, chưa phải nợ vì khách trả lúc nhận hàng.
 // Mỗi màn giữ nguyên kỳ như cũ, chỉ dùng chung định nghĩa gốc để không lệch nhau.
 export const isUnpaidOrder = (o) => !!o && !o.paid && o.status !== 'cancelled';
 
@@ -45,6 +49,19 @@ export function unpaidOrders(allOrders, period = 'all', now = new Date()) {
       });
     }
     return list.filter((o) => saleDate(o) < weekStart);
+  }
+  if (period === 'due') {
+    const startToday = new Date(now);
+    startToday.setHours(0, 0, 0, 0);
+    const endToday = new Date(startToday);
+    endToday.setDate(endToday.getDate() + 1);
+    return list.filter((o) => {
+      const d = saleDate(o);
+      if (d >= endToday) return false; // chưa tới ngày giao → chưa phải nợ
+      if (o.status === 'shipped' || o.status === 'done' || o.status === 'failed') return true;
+      // Đang giao mà đã quá ngày giao: hàng đã ra khỏi quán quá hạn hẹn → là nợ
+      return o.status === 'delivering' && d < startToday;
+    });
   }
   return list; // 'all'
 }
