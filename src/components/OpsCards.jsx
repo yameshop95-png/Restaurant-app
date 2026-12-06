@@ -256,19 +256,20 @@ export function DebtCard({ orders, onSetPaid, onSetPaidMany }) {
   return (
     <Section title="Công nợ">
       <div className="px-5 pb-5 pt-1">
-        <p className="text-xs text-slate-400">Không phụ thuộc kỳ đang chọn — mọi đơn chưa thu quá 7 ngày</p>
+        <p className="text-xs text-slate-400">Không phụ thuộc kỳ đang chọn — mọi đơn chưa thu, tính từ ngày giao · quá 7 ngày tô đỏ</p>
         {data.groups.length === 0 ? (
-          <p className="py-6 text-center text-slate-400">Không có đơn chưa thu quá 7 ngày</p>
+          <p className="py-6 text-center text-slate-400">Không có đơn chưa thu</p>
         ) : (
           <ul className="mt-2 divide-y divide-slate-100">
             {data.groups.map((g) => (
-              <li key={g.key} className="py-2.5">
+              <li key={g.key} className={`py-2.5 ${g.overdue ? 'rounded-xl bg-red-50 px-3' : ''}`}>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0 font-medium text-slate-800">{g.name || 'Khách không tên'}</span>
-                  <span className="shrink-0 font-bold text-red-600">{formatMoney(g.total)}</span>
+                  <span className={`shrink-0 font-bold ${g.overdue ? 'text-red-600' : 'text-slate-900'}`}>{formatMoney(g.total)}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
                   {g.count} đơn · đơn cũ nhất {g.ageDays} ngày{g.phone ? ` · ${g.phone}` : ''}
+                  {g.overdue && <span className="ml-1.5 rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-700">Quá 7 ngày</span>}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   {g.phone && (

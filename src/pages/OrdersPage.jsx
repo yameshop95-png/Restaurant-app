@@ -40,7 +40,7 @@ import { needsCustomerMessage, ORDER_TYPES, PAYMENT_METHODS, paymentLabel, PREVI
 import { sendManyToShopPrinter, sendToShopPrinter } from '../lib/printQueue';
 import { DEFAULT_ZONES } from '../lib/shippingZones';
 import { mapsUrl, shareOrder } from '../lib/shareOrder';
-import { formatMoney, itemsTotal, orderTotal } from '../lib/stats';
+import { formatMoney, isUnpaidOrder, itemsTotal, orderTotal } from '../lib/stats';
 import { duplicateNumbers } from '../lib/duplicates';
 import { hiddenFromSearch, isLegacyOrder } from '../lib/legacyOrder';
 import { matchesDate, matchesDateInWeek } from '../lib/dateFilter';
@@ -69,6 +69,13 @@ const FILTERS = [
   { id: 'delivering', label: 'Đang giao', match: (o) => o.status === 'delivering' },
   { id: 'shipped', label: 'Đã ship', match: (o) => o.status === 'shipped' },
   { id: 'paid', label: 'Đã thanh toán', match: (o) => o.paid && o.status !== 'cancelled' },
+  // A9 (audit 06/12): chip "Chưa thu" cho MỌI vai trò — nhân viên cần danh sách
+  // đơn đã xong mà chưa thu tiền để thu nốt. Định nghĩa gốc dùng chung
+  // isUnpaidOrder (chưa trả + chưa huỷ, D-c); ở trạm này chỉ lấy đơn đã xong
+  // việc chính (done = đã nấu xong/chờ lấy, shipped = đã giao/đã lấy) — đơn
+  // đang chờ xử lý/chờ nấu chưa tới bước thu tiền. Chip chỉ LỌC danh sách,
+  // không hiện thêm tổng tiền nào, nên nhân viên không thấy tổng doanh thu.
+  { id: 'unpaid', label: 'Chưa thu', match: (o) => isUnpaidOrder(o) && (o.status === 'done' || o.status === 'shipped') },
   { id: 'cancelled', label: 'Đã huỷ', match: (o) => o.status === 'cancelled' },
 ];
 
@@ -1140,6 +1147,7 @@ export default function OrdersPage({
           now={now}
           settings={settings}
           onSetStatus={onSetStatus}
+          onSetPaid={onSetPaid}
           onStoreGeo={onPatchOrder ? (id, geo) => onPatchOrder(id, { geo }) : undefined}
         />
       ) : (

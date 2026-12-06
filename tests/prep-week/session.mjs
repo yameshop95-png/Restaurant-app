@@ -90,6 +90,26 @@ const noted = [mk({ items: [{ name: 'Bánh cuốn', qty: 2, note: 'ít cay' }, {
 const sheetNote = prepSheet(noted, '2026-11-30', NOW);
 check('Ghi chú món: tổng 3 phần, ghi chú "ít cay" 2 phần', qtyOf(sheetNote, 'Bánh cuốn') === 3 && sheetNote.items[0].notes.length === 1 && sheetNote.items[0].notes[0].note === 'ít cay' && sheetNote.items[0].notes[0].qty === 2);
 
+// ---------- D-e (PR 3): gộp theo dishKey + chỉ tính đơn ĐÃ XÁC NHẬN ----------
+// Cùng món ghi khác hậu tố trọng lượng ("Giò Lụa 500g" vs "Giò Lụa") phải gộp
+// MỘT dòng như Báo cáo, không tách 2 dòng theo tên thô như trước.
+const variants = [
+  mk({ deliverAt: at(12, 5, 8), items: [{ name: 'Giò Lụa 500g', qty: 2 }] }),
+  mk({ deliverAt: at(12, 5, 9), items: [{ name: 'Giò Lụa', qty: 3 }] }),
+];
+const sheetVariants = prepSheet(variants, '2026-11-30', NOW);
+check('D-e: "Giò Lụa 500g" + "Giò Lụa" gộp 1 dòng dishKey, tổng 5', sheetVariants.items.length === 1 && sheetVariants.items[0].qty === 5 && sheetVariants.items[0].key === 'gio lua');
+check('D-e: tên hiển thị của nhóm = biến thể bán nhiều nhất ("Giò Lụa")', sheetVariants.items[0].name === 'Giò Lụa');
+
+// Đơn web chưa xác nhận (pending, không confirmedAt) KHÔNG vào tổng món,
+// đếm riêng ở unconfirmedCount; đơn web đã xác nhận và đơn tay vẫn tính.
+const unconfirmedWeb = mk({ source: 'web', deliverAt: at(12, 5, 8), items: [{ name: 'Bánh cuốn', qty: 9 }] });
+const confirmedWeb = mk({ source: 'web', confirmedAt: at(11, 30, 9), deliverAt: at(12, 5, 8), items: [{ name: 'Bánh cuốn', qty: 2 }] });
+const sheetConf = prepSheet([...base, unconfirmedWeb, confirmedWeb], '2026-11-30', NOW);
+check('D-e: đơn web chưa xác nhận không cộng món (Bánh cuốn 23 + 2 đã xác nhận = 25, không phải 34)', qtyOf(sheetConf, 'Bánh cuốn') === 25);
+check('D-e: unconfirmedCount = 1, pendingCount chỉ đếm đơn đã xác nhận (9 + 1 = 10)', sheetConf.unconfirmedCount === 1 && sheetConf.pendingCount === 10);
+check('D-e: PrepPage hiện dòng "+N chờ xác nhận"', fs.readFileSync(path.join(process.cwd(), 'src/pages/PrepPage.jsx'), 'utf8').includes('chờ xác nhận'));
+
 // ---------- Danh sách thêm (mốc in) ----------
 const markItems = { 'Bánh cuốn': 23, 'Giò Lụa': 5 };
 const grown = [

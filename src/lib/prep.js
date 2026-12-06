@@ -2,7 +2,16 @@
 // Tuần = Thứ 2 00:00 → Chủ nhật 24:00 chứa ngày bán Thứ 7 — cùng định nghĩa "đợt" với Báo cáo
 // (startOfWeek ở lib/stats); ngày xếp đơn = deliverAt ?? createdAt (trùng saleDate).
 // "Cần làm" chỉ tính đơn Chờ xử lý (pending); đơn đã Hoàn thành không cộng vào tổng làm.
+import { dishKey, dishLabel } from './dishKey.js';
 import { startOfWeek } from './stats.js';
+
+// Đơn tính là ĐÃ XÁC NHẬN cho phiếu làm hàng (D-e, audit 06/12): đơn chờ xử lý
+// chỉ được tính khi đã qua bước xác nhận — đơn web phải có confirmedAt (đúng
+// isCookingOrder ở lib/batches), đơn nhân viên nhập tay coi như đã xác nhận
+// ngay. Đơn ở trạng thái khác (done…) đã qua xác nhận rồi. Đơn web còn nằm
+// trong hộp thư (chưa xác nhận) KHÔNG cộng vào tổng món — bếp khỏi làm thừa
+// cho đơn có thể bị từ chối/huỷ — mà đếm riêng thành "+N chờ xác nhận".
+export const isConfirmedForPrep = (o) => o.status !== 'pending' || o.source !== 'web' || !!o.confirmedAt;
 
 const pad = (n) => String(n).padStart(2, '0');
 export const dayKeyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -47,25 +56,49 @@ export function prepSheet(orders, key, now = new Date()) {
       return k === key || (key === currentKey && k < currentKey && o.status === 'pending');
     })
     .sort((a, b) => whenOf(a) - whenOf(b));
+  // Gộp món theo dishKey dùng chung với Báo cáo/Màn hình chính (D-e) — trước
+  // đây gộp theo tên thô nên đổi tên món giữa tuần là phiếu tách 2 dòng, số
+  // lệch hẳn Báo cáo. Tên hiển thị: biến thể bán nhiều nhất trong nhóm
+  // (dishLabel với thực đơn rỗng → dùng biến thể đó, như summarize ở stats).
   const items = new Map();
-  for (const o of list) {
-    if (o.status !== 'pending') continue;
+  const pendingAll = list.filter((o) => o.status === 'pending');
+  const pending = pendingAll.filter(isConfirmedForPrep);
+  const unconfirmed = pendingAll.filter((o) => !isConfirmedForPrep(o));
+  for (const o of pending) {
     for (const it of o.items ?? []) {
-      const row = items.get(it.name) ?? { name: it.name, qty: 0, notes: new Map() };
+      const key = dishKey(it.name);
+      const row = items.get(key) ?? { key, name: it.name, qty: 0, notes: new Map(), variants: new Map() };
       row.qty += Number(it.qty) || 0;
+      row.variants.set(it.name, (row.variants.get(it.name) ?? 0) + (Number(it.qty) || 0));
       const note = (it.note ?? '').trim();
       if (note) row.notes.set(note, (row.notes.get(note) ?? 0) + (Number(it.qty) || 0));
-      items.set(it.name, row);
+      items.set(key, row);
     }
   }
-  const pending = list.filter((o) => o.status === 'pending');
   return {
     key,
     items: [...items.values()]
-      .map((r) => ({ ...r, notes: [...r.notes.entries()].map(([note, qty]) => ({ note, qty })) }))
+      .map((r) => {
+        let best = r.name;
+        let bestQty = -1;
+        for (const [variant, vQty] of r.variants) {
+          if (vQty > bestQty) {
+            best = variant;
+            bestQty = vQty;
+          }
+        }
+        return {
+          key: r.key,
+          name: dishLabel(r.key, [], best),
+          qty: r.qty,
+          notes: [...r.notes.entries()].map(([note, qty]) => ({ note, qty })),
+        };
+      })
       .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'vi')),
+    // pendingCount = số đơn chờ ĐÃ xác nhận (đúng số đơn làm nên tổng món ở trên)
     pendingCount: pending.length,
-    doneCount: list.length - pending.length,
+    unconfirmedCount: unconfirmed.length,
+    doneCount: list.length - pendingAll.length,
     pickup: pending.filter((o) => o.type !== 'delivery').length,
     delivery: pending.filter((o) => o.type === 'delivery').length,
     portions: [...items.values()].reduce((s, r) => s + r.qty, 0),

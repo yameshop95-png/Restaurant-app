@@ -35,7 +35,8 @@
     "test:menusort": "node tests/menu-sort/run.mjs",
     "test:prepweek": "node tests/prep-week/run.mjs",
     "test:signal": "node tests/signal-routing/run.mjs",
-    "test:pr2": "node tests/pr2-cooking/run.mjs"
+    "test:pr2": "node tests/pr2-cooking/run.mjs",
+    "test:pr3": "node tests/pr3-payment/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
