@@ -12,6 +12,7 @@ import { currentRun, runSaturdayOf } from '../../src/lib/currentRun.js';
 import { prepSellingRuns } from '../../src/lib/prep.js';
 import { summarize } from '../../src/lib/stats.js';
 import { matchZone } from '../../src/lib/shippingZones.js';
+import { mergeInto } from '../../src/hooks/useCustomers.js';
 
 let pass = 0;
 let fail = 0;
@@ -39,6 +40,23 @@ check('D-g: duplicates dùng phoneKey chung', read('src/lib/duplicates.js').incl
 const phoneSql = read('sql/phone_key.sql');
 check('D-g: sql/phone_key.sql có hàm phone_key + mirror 61→0', phoneSql.includes('phone_key') && phoneSql.includes("like '61%'"));
 check('D-g: sql/phone_key.sql có truy vấn CHỈ ĐỌC liệt kê khách trùng (comment, không tự gộp)', phoneSql.includes('CHỈ ĐỌC') && phoneSql.includes('having count(*) > 1'));
+
+// --- P1 (Claude soát #119): mergeInto KHÔNG được làm mất bản ghi cũ --------
+// Danh bạ có sẵn 2 bản ghi trùng khoá phoneKey mới (0412… và +61 412…) + 1 bản
+// khác. Lưu một khách KHÔNG liên quan → số bản ghi không giảm, không bản nào
+// rơi khỏi danh sách (write() suy ra removed từ đó — rơi = DELETE lên máy chủ).
+const dupA = { id: 'cust-a', name: 'Khách A', phone: '0412 345 678', address: '1 A St', marketingConsent: true, consentAt: '2026-01-01T00:00:00.000Z', note: 'ghi chú A' };
+const dupB = { id: 'cust-b', name: 'Khách B', phone: '+61 412 345 678', address: '2 B St' };
+const custC = { id: 'cust-c', name: 'Khách C', phone: '0400 111 222', address: '' };
+const bookBefore = [dupA, dupB, custC];
+const afterUnrelated = mergeInto(bookBefore, [{ name: 'Hoa', phone: '0400 999 888' }]);
+check('P1: lưu khách khác — số bản ghi không giảm (3 → 4)', afterUnrelated.length === 4);
+check('P1: cả 2 bản trùng khoá cũ vẫn còn nguyên', ['cust-a', 'cust-b', 'cust-c'].every((id) => afterUnrelated.some((c) => c.id === id)));
+check('P1: bản A giữ nguyên marketingConsent + ghi chú', afterUnrelated.find((c) => c.id === 'cust-a')?.marketingConsent === true && afterUnrelated.find((c) => c.id === 'cust-a')?.note === 'ghi chú A');
+// Khách mới vào trùng khoá: chỉ cập nhật bản ĐẦU TIÊN khớp, bản trùng còn lại giữ nguyên
+const afterMatch = mergeInto(bookBefore, [{ name: 'Khách A Mới', phone: '0412345678', address: '9 New St' }]);
+check('P1: khách trùng khoá cập nhật đúng bản đầu tiên, không thêm/xoá bản nào', afterMatch.length === 3 && afterMatch[0].id === 'cust-a' && afterMatch[0].name === 'Khách A Mới' && afterMatch[1].id === 'cust-b' && afterMatch[1].name === 'Khách B');
+check('P1: mergeInto không còn dựng Map trên toàn bộ danh bạ', !read('src/hooks/useCustomers.js').includes('new Map(list.map'));
 
 // --- D-d: helper tuần bán dùng chung --------------------------------------
 const MON = new Date(2026, 10, 30, 9); // Thứ 2 30/11/2026
@@ -74,8 +92,9 @@ check('Nit 2: opsReport gọi planRouteByArea kèm webOrdering', opsSrc.includes
 check('Nit 2: OpsCards truyền webOrdering vào deliveryReport', read('src/components/OpsCards.jsx').includes('webOrdering: settings?.webOrdering ?? null'));
 
 // --- C1/C2/C3/C5/C6: khoá cấu trúc UI --------------------------------------
-check('C1: cột phải OrdersPage là khung cuộn riêng (max-h + overflow-y-auto)', ordersSrc.includes('max-h-[calc(100dvh-6rem)] overflow-y-auto') && ordersSrc.includes('data-split-detail'));
+check('C1: cột phải OrdersPage là khung cuộn riêng, top nằm dưới thanh lọc (P2)', ordersSrc.includes('top-[13.5rem] max-h-[calc(100dvh-14.5rem)] overflow-y-auto') && ordersSrc.includes('data-split-detail'));
 check('C1: đầu thẻ + hàng nút dính trong thẻ', ordersSrc.includes('data-card-header') && ordersSrc.includes('data-card-actions'));
+check('P2: sticky chỉ bật qua prop stickyChrome và chỉ khung chi tiết mới truyền', ordersSrc.includes('stickyChrome = false') && ordersSrc.includes('stickyChrome\n') && (ordersSrc.match(/data-card-actions/g) ?? []).length >= 3);
 const sidebarSrc = read('src/components/Sidebar.jsx');
 check('C2: Sidebar cuộn cả khối + mục gọn py-2.5 + 2 banner nối thành 1 khối', sidebarSrc.includes('flex-col overflow-y-auto') && sidebarSrc.includes('px-4 py-2.5') && sidebarSrc.includes('rounded-b-xl'));
 const routeSrc = read('src/components/RoutePlanner.jsx');

@@ -15,13 +15,21 @@ export const customerKey = (c) => phoneKey(c.phone ?? '') || `name:${normalizeTe
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
 export function mergeInto(list, incoming) {
-  const map = new Map(list.map((c) => [customerKey(c), c]));
+  // P1 (Claude soát PR #119): TUYỆT ĐỐI không dựng Map trên TOÀN BỘ danh bạ cũ.
+  // Sau khi customerKey dùng phoneKey chung, hai bản ghi cũ có thể trùng khoá
+  // ("0412…" và "+61 412…") — Map chỉ giữ bản sau, bản kia rơi khỏi danh sách
+  // và write() sẽ gửi DELETE lên máy chủ = tự xoá khách không qua Paul duyệt.
+  // Cách đúng: giữ nguyên MỌI phần tử của list; khách mới vào chỉ khớp với bản
+  // ĐẦU TIÊN cùng khoá (nếu có) và cập nhật đúng bản đó, không thì thêm mới.
+  // Việc gộp khách trùng thật là bước riêng, chờ Paul duyệt danh sách.
+  const next = [...list];
   for (const c of incoming) {
     if (!c.name?.trim()) continue;
     const key = customerKey(c);
-    const prev = map.get(key);
+    const idx = next.findIndex((x) => customerKey(x) === key);
+    const prev = idx >= 0 ? next[idx] : undefined;
     // Giữ các thông tin khác đã có của khách (VD: đồng ý nhận tin nhắn), chỉ cập nhật tên / SĐT / địa chỉ
-    map.set(key, {
+    const merged = {
       ...prev,
       id: prev?.id ?? newId(),
       name: c.name.trim(),
@@ -33,9 +41,11 @@ export function mergeInto(list, incoming) {
         marketingConsent: c.marketingConsent,
         consentAt: c.marketingConsent ? (prev?.consentAt ?? new Date().toISOString()) : null,
       }),
-    });
+    };
+    if (idx >= 0) next[idx] = merged;
+    else next.push(merged);
   }
-  return [...map.values()];
+  return next;
 }
 
 const fromRow = (row) => ({ ...row.data, id: row.id });

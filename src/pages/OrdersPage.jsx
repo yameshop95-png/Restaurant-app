@@ -202,7 +202,7 @@ function DishThumb({ name }) {
   return <img src={photo} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
 }
 
-function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash, webOrdering = null }) {
+function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash, webOrdering = null, stickyChrome = false }) {
   const status = STATUS[order.status];
   const cancelled = order.status === 'cancelled';
   const due = dueInfo(order, now, webOrdering);
@@ -236,7 +236,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
           <AlarmClock size={18} className="shrink-0" /> {formatDue(due)}
         </p>
       )}
-      <div data-card-header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-start justify-between gap-3 bg-card px-4 pb-2 pt-4">
+      <div data-card-header className={`${stickyChrome ? 'sticky -top-4 z-10 ' : ''}-mx-4 -mt-4 flex items-start justify-between gap-3 bg-card px-4 pb-2 pt-4`}>
         <div className="min-w-0">
           <p className="text-lg font-bold text-slate-900">
             #{order.number}
@@ -487,7 +487,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
             Giao không được. Gọi khách hẹn lại rồi bấm Giao lại, hoặc huỷ đơn.
           </p>
-          <div className="flex gap-2">
+          <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 flex gap-2 bg-card px-4 pb-4 pt-2' : 'flex gap-2'}>
             <button
               onClick={() => window.confirm(`Huỷ đơn #${order.number}?`) && onSetStatus(order.id, 'cancelled')}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 py-3 font-semibold text-slate-600 active:bg-slate-200"
@@ -505,7 +505,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       )}
 
       {(order.status === 'done' || order.status === 'delivering') && (
-        <div data-card-actions className="sticky -bottom-4 z-10 -mx-4 -mb-4 mt-3 flex gap-2 bg-card px-4 pb-4 pt-2">
+        <div data-card-actions className={`${stickyChrome ? 'sticky -bottom-4 z-10 ' : ''}-mx-4 -mb-4 mt-3 flex gap-2 bg-card px-4 pb-4 pt-2`}>
           <button
             onClick={() =>
               onSetStatus(order.id, order.status === 'done' && order.type === 'delivery' ? 'delivering' : 'shipped')
@@ -602,7 +602,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
               Nhận đơn, không cần nhắn tin cho khách
             </label>
           )}
-          <div className="flex gap-2">
+          <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 flex gap-2 bg-card px-4 pb-4 pt-2' : 'flex gap-2'}>
             <button
               onClick={() => window.confirm(`Huỷ đơn #${order.number}?`) && onSetStatus(order.id, 'cancelled')}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 py-3 font-semibold text-slate-600 active:bg-slate-200"
@@ -1265,10 +1265,11 @@ export default function OrdersPage({
                         </div>
                       ))}
                     </div>
-                    <ul data-split-detail className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto">
+                    <ul data-split-detail className="sticky top-[13.5rem] max-h-[calc(100dvh-14.5rem)] overflow-y-auto">
                       <OrderCard
                         key={selected.id}
                         order={selected}
+                        stickyChrome
                         flash={flashId === selected.id}
                       now={now}
                       shopName={settings.shopName}

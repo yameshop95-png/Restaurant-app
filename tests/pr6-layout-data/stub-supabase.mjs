@@ -9,3 +9,5 @@ export const supabase = {
   removeChannel: () => {},
 };
 export const isNetworkError = () => false;
+// PR 5 (A6) thêm helper này vào lib/supabase — stub phải có cùng export.
+export const isMissingFunctionError = () => false;
