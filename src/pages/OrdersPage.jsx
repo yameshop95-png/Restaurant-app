@@ -483,11 +483,11 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       )}
 
       {order.status === 'failed' && (
-        <div className="mt-3 space-y-2">
+        <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 mt-3 space-y-2 bg-card px-4 pb-4 pt-2' : 'mt-3 space-y-2'}>
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
             Giao không được. Gọi khách hẹn lại rồi bấm Giao lại, hoặc huỷ đơn.
           </p>
-          <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 flex gap-2 bg-card px-4 pb-4 pt-2' : 'flex gap-2'}>
+          <div className="flex gap-2">
             <button
               onClick={() => window.confirm(`Huỷ đơn #${order.number}?`) && onSetStatus(order.id, 'cancelled')}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 py-3 font-semibold text-slate-600 active:bg-slate-200"
@@ -585,7 +585,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
         ))}
 
       {order.status === 'pending' && (
-        <div className="mt-2 space-y-2">
+        <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 mt-2 space-y-2 bg-card px-4 pb-4 pt-2' : 'mt-2 space-y-2'}>
           {stage === 'received' && (
             <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Kiểm tra làm được và đủ món rồi bấm Xác nhận đơn. Nhắn khách làm lúc nào cũng được, máy nào cũng được.
@@ -602,7 +602,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
               Nhận đơn, không cần nhắn tin cho khách
             </label>
           )}
-          <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 flex gap-2 bg-card px-4 pb-4 pt-2' : 'flex gap-2'}>
+          <div className="flex gap-2">
             <button
               onClick={() => window.confirm(`Huỷ đơn #${order.number}?`) && onSetStatus(order.id, 'cancelled')}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-4 py-3 font-semibold text-slate-600 active:bg-slate-200"
@@ -1265,7 +1265,7 @@ export default function OrdersPage({
                         </div>
                       ))}
                     </div>
-                    <ul data-split-detail className="sticky top-[13.5rem] max-h-[calc(100dvh-14.5rem)] overflow-y-auto">
+                    <ul data-split-detail className="sticky top-[13.5rem] max-h-[calc(100dvh-14.5rem-7.5rem)] overflow-y-auto">
                       <OrderCard
                         key={selected.id}
                         order={selected}

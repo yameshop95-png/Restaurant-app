@@ -92,9 +92,11 @@ check('Nit 2: opsReport gọi planRouteByArea kèm webOrdering', opsSrc.includes
 check('Nit 2: OpsCards truyền webOrdering vào deliveryReport', read('src/components/OpsCards.jsx').includes('webOrdering: settings?.webOrdering ?? null'));
 
 // --- C1/C2/C3/C5/C6: khoá cấu trúc UI --------------------------------------
-check('C1: cột phải OrdersPage là khung cuộn riêng, top nằm dưới thanh lọc (P2)', ordersSrc.includes('top-[13.5rem] max-h-[calc(100dvh-14.5rem)] overflow-y-auto') && ordersSrc.includes('data-split-detail'));
+check('C1: cột phải OrdersPage là khung cuộn riêng, top nằm dưới thanh lọc (P2)', ordersSrc.includes('top-[13.5rem] max-h-[calc(100dvh-14.5rem-7.5rem)] overflow-y-auto') && ordersSrc.includes('data-split-detail'));
 check('C1: đầu thẻ + hàng nút dính trong thẻ', ordersSrc.includes('data-card-header') && ordersSrc.includes('data-card-actions'));
 check('P2: sticky chỉ bật qua prop stickyChrome và chỉ khung chi tiết mới truyền', ordersSrc.includes('stickyChrome = false') && ordersSrc.includes('stickyChrome\n') && (ordersSrc.match(/data-card-actions/g) ?? []).length >= 3);
+check('P2b: sticky của Chờ xử lý nằm trên WRAPPER (không phải hàng nút trong — wrapper cao bằng hàng nút thì sticky không thoát được)', ordersSrc.includes("sticky -bottom-4 z-10 -mx-4 -mb-4 mt-2 space-y-2 bg-card"));
+check('P2b: sticky của Giao không được nằm trên WRAPPER', ordersSrc.includes("sticky -bottom-4 z-10 -mx-4 -mb-4 mt-3 space-y-2 bg-card"));
 const sidebarSrc = read('src/components/Sidebar.jsx');
 check('C2: Sidebar cuộn cả khối + mục gọn py-2.5 + 2 banner nối thành 1 khối', sidebarSrc.includes('flex-col overflow-y-auto') && sidebarSrc.includes('px-4 py-2.5') && sidebarSrc.includes('rounded-b-xl'));
 const routeSrc = read('src/components/RoutePlanner.jsx');
