@@ -60,7 +60,7 @@ export default function PrintStatus() {
   };
 
   return (
-    <div className="fixed inset-x-3 top-3 z-40 mx-auto max-w-lg rounded-2xl border border-red-300 bg-red-50 p-4 shadow-lg lg:left-auto lg:right-4">
+    <div className="pointer-events-auto w-full max-w-lg rounded-2xl border border-red-300 bg-red-50 p-4 shadow-lg">
       <div className="flex items-start gap-3">
         <Printer className="mt-0.5 shrink-0 text-red-600" size={22} />
         <div className="min-w-0 flex-1">

@@ -1,6 +1,7 @@
 import { AlarmClock, BellRing, LogOut, Phone, UserRound, X } from 'lucide-react';
 import { NAV_ITEMS } from './navigation';
 import { ROLE_LABEL } from './StaffSettings';
+import { isCookingOrder, isInboxOrder } from '../lib/batches';
 
 function Badge({ count, active }) {
   if (!count) return null;
@@ -19,8 +20,20 @@ export default function Sidebar({ activeTab, onTabChange, counts, upcoming, now,
   // Banner "đơn mới chờ xử lý" là mặt tiền của hộp thư đến: chỉ đếm đơn chưa xác nhận
   const totalPending = counts.inboxAll;
   const overdue = upcoming.filter((o) => new Date(o.deliverAt) < now).length;
-  // Bấm vào ô "cần giao" thì mở tab của đơn gấp nhất
-  const urgentTab = upcoming[0]?.type === 'delivery' ? 'delivery' : 'orders';
+  // Bấm vào ô "cần xong trong 1 giờ" thì mở đúng TRẠM của đơn gấp nhất (D-b, audit 06/12):
+  // đơn còn ở hộp thư → Đơn hàng; đơn đã xác nhận chờ nấu → Chờ nấu; đơn giao đã nấu
+  // xong / đang giao → Đơn ship. Trước đây đơn giao nào cũng mở Đơn ship, kể cả đơn
+  // còn chưa xác nhận nên bấm vào không thấy đơn.
+  const urgent = upcoming[0];
+  const urgentTab = !urgent
+    ? 'orders'
+    : isInboxOrder(urgent)
+      ? 'orders'
+      : isCookingOrder(urgent)
+        ? 'cooking'
+        : urgent.type === 'delivery'
+          ? 'delivery'
+          : 'orders';
 
   return (
     <>

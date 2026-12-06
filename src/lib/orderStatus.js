@@ -30,12 +30,15 @@ export function isShippedToday(o, now = new Date()) {
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
 }
 
-// Đơn web đã xác nhận (confirmedAt) nhưng chưa ai nhắn tin xác nhận cho khách
-// (chưa có messagedAt) — vd xác nhận trên PC không có SMS. Thẻ đơn gắn chip
-// "Chưa nhắn khách" để máy khác (điện thoại có SIM) nhắn bù; gửi/copy tin xác
-// nhận ở bất cứ máy nào cũng ghi messagedAt và chip tự mất trên mọi máy.
+// Đơn web đã xác nhận (confirmedAt) nhưng chưa ai nhắn cho khách (chưa có
+// messagedAt, chưa tick bỏ qua) — vd xác nhận trên PC không có SMS. Thẻ đơn gắn
+// chip "Chưa nhắn khách" để máy khác (điện thoại có SIM) nhắn bù; gửi/copy tin ở
+// bất cứ máy nào cũng ghi messagedAt và chip tự mất trên mọi máy.
+// Audit 06/12 (A3): chip sống qua MỌI trạng thái (nấu xong, đã giao…) cho tới khi
+// nhắn hoặc bỏ qua, chỉ trừ đơn đã huỷ — trước đây chip mất ngay khi đơn rời
+// "Chờ xử lý" nên tin "Đơn đã xong" gần như không bao giờ nhắn được.
 export const needsCustomerMessage = (o) =>
-  o?.source === 'web' && o?.status === 'pending' && !!o?.confirmedAt && !o?.messagedAt && !o?.messageSkippedAt;
+  o?.source === 'web' && !!o?.confirmedAt && o?.status !== 'cancelled' && !o?.messagedAt && !o?.messageSkippedAt;
 
 // Bước trước của từng trạng thái, dùng cho nút "quay lại" trên thẻ đơn.
 // Riêng "shipped": đơn giao hàng quay về "delivering", đơn đến lấy quay về "done" —

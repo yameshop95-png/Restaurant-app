@@ -227,6 +227,34 @@ function Shop({ account, onLogout }) {
       return next.length === list.length ? list : next;
     });
   }, [orders]);
+  // Nhắc lại định kỳ (A1, audit 06/12): thông báo bị bấm X tắt, hoặc đơn đến lúc app
+  // đang tắt, mà hộp thư vẫn còn đơn web CHƯA NHẬN thì cứ 12 phút hiện lại + kêu một
+  // lần, chỉ trong giờ mở quán — đơn đêm được báo lại khi mở quán, không nằm im.
+  useEffect(() => {
+    if (!ordersReady) return undefined;
+    const REMIND_MS = 12 * 60000;
+    const tick = () => {
+      const t = new Date();
+      const hour = t.getHours() + t.getMinutes() / 60;
+      if (hour < 5 || hour >= 21.5) return;
+      const unhandled = orders.filter(
+        (o) =>
+          o.source === 'web' &&
+          o.status === 'pending' &&
+          !o.receivedAt &&
+          Date.now() - new Date(o.createdAt).getTime() < 7 * 86400000,
+      );
+      if (!unhandled.length) return;
+      setOnlineAlerts((list) => {
+        const missing = unhandled.filter((o) => !list.some((a) => a.id === o.id));
+        if (!missing.length) return list;
+        alertBeep();
+        return [...missing, ...list];
+      });
+    };
+    const timer = setInterval(tick, REMIND_MS);
+    return () => clearInterval(timer);
+  }, [orders, ordersReady]);
   // Chuông báo lặp lại mỗi 3,5 giây cho tới khi có người bấm vào thông báo để mở đơn (xác nhận),
   // kẻo nhân viên bận không nghe thấy. Bấm vào thông báo hoặc nút X sẽ tắt chuông.
   useEffect(() => {
@@ -246,6 +274,15 @@ function Shop({ account, onLogout }) {
     document.title = onlineAlerts.length ? `(${onlineAlerts.length}) ${base}` : base;
   }, [onlineAlerts.length]);
   const dismissOnline = useCallback((id) => setOnlineAlerts((list) => list.filter((o) => o.id !== id)), []);
+  // Đơn mà thông báo vừa dẫn tới: OrdersPage mở Chờ xử lý, cuộn tới và tô thẻ đơn đó
+  const [focusOrderId, setFocusOrderId] = useState(null);
+  const openOnlineOrder = (o) => {
+    dismissOnline(o.id);
+    // Bấm thông báo = đã nhận đơn luôn (B1): thẻ đơn mở ra chỉ còn nút chính "Xác nhận"
+    if (!o.receivedAt) markStep(o.id, { receivedAt: new Date().toISOString() }, 'đã nhận đơn');
+    setFocusOrderId(o.id);
+    handleTabChange('orders');
+  };
 
   // Sao lưu tất cả vào một file Excel và ghi lại thời điểm để nhắc sao lưu định kỳ
   const backupNow = async () => {
@@ -379,6 +416,8 @@ function Shop({ account, onLogout }) {
               onSetPaid={changePaid}
               onSetPaidMany={changePaidMany}
               onNavigate={handleTabChange}
+              focusOrderId={focusOrderId}
+              onFocusOrderDone={() => setFocusOrderId(null)}
             />
           </Suspense>
           </PageErrorBoundary>
@@ -390,15 +429,12 @@ function Shop({ account, onLogout }) {
           onTabChange={handleTabChange}
           onMore={() => setSidebarOpen(true)}
         />
-        <PrintStatus />
-        <OnlineOrderAlert
-          alerts={onlineAlerts}
-          onDismiss={dismissOnline}
-          onOpen={(o) => {
-            dismissOnline(o.id);
-            handleTabChange(o.type === 'delivery' ? 'delivery' : 'orders');
-          }}
-        />
+        {/* Khung xếp chồng chung (A10/C4): thông báo đơn web ở trên, cảnh báo máy in
+            ở dưới, cùng một cột — không còn cảnh hai hộp nổi che nhau / che nút bấm */}
+        <div className="pointer-events-none fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top))] z-40 flex flex-col items-center gap-2 px-4 lg:pl-72">
+          <OnlineOrderAlert alerts={onlineAlerts} onDismiss={dismissOnline} onOpen={openOnlineOrder} />
+          <PrintStatus />
+        </div>
         <UndoToast
           toast={toast}
           onUndo={() => {

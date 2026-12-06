@@ -136,16 +136,17 @@ const hhmm = (iso) => {
 };
 
 // Dòng gọn trong danh sách bên trái (màn rộng): số đơn + tên, giờ và loại đơn, tiền và trạng thái
-function OrderRow({ order, selected, onSelect, batchLabel }) {
+function OrderRow({ order, selected, onSelect, batchLabel, flash }) {
   const delivery = order.type === 'delivery';
   return (
     <li>
       <button
         onClick={() => onSelect(order.id)}
+        data-order-id={order.id}
         aria-current={selected ? 'true' : undefined}
         className={`flex w-full items-start justify-between gap-3 border-l-4 px-4 py-3 text-left ${
           selected ? 'border-blue-500 bg-slate-50' : 'border-transparent hover:bg-slate-50'
-        }`}
+        } ${flash ? 'ring-2 ring-inset ring-blue-500' : ''}`}
       >
         <span className="min-w-0">
           <span className="block truncate font-semibold text-slate-900">
@@ -187,7 +188,7 @@ function DishThumb({ name }) {
   return <img src={photo} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
 }
 
-function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf }) {
+function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash }) {
   const status = STATUS[order.status];
   const cancelled = order.status === 'cancelled';
   const due = dueInfo(order, now);
@@ -213,7 +214,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
   };
 
   return (
-    <li className={`staff-row rounded-3xl border border-slate-200 bg-card p-4 shadow-sm ${due ? DUE_STYLE[due.level].card : ''}`}>
+    <li data-order-id={order.id} className={`staff-row rounded-3xl border border-slate-200 bg-card p-4 shadow-sm ${due ? DUE_STYLE[due.level].card : ''} ${flash ? 'ring-2 ring-blue-500' : ''}`}>
       {due && (
         <p
           className={`-mx-1 -mt-1 mb-3 flex items-center gap-2 rounded-2xl px-3 py-2 font-bold ${DUE_STYLE[due.level].banner}`}
@@ -285,7 +286,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
               >
                 <Printer size={14} /> In bill
               </button>
-              {order.customer?.phone && order.status === 'pending' && (
+              {order.customer?.phone && !cancelled && (
                 <button
                   onClick={() => setMessaging(true)}
                   className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold text-slate-600 active:bg-slate-200"
@@ -649,7 +650,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
             // ghi messagedAt để chip "Chưa nhắn khách" biến mất. Đơn chưa xác nhận thì nhắn cũng
             // tính là đã nhận + đã xác nhận như trước; đơn đã xác nhận sẵn (vd xác nhận trên PC
             // không có SMS) thì chỉ ghi thêm messagedAt, không đổi mốc xác nhận.
-            if (kind !== 'confirm' || order.source !== 'web' || order.status !== 'pending') return;
+            if (kind !== 'confirm' || order.source !== 'web' || order.status === 'cancelled') return;
             const at = new Date().toISOString();
             const patch = {};
             if (!order.messagedAt) patch.messagedAt = at;
@@ -713,6 +714,8 @@ function matchesQuery(order, query) {
 export default function OrdersPage({
   fixedType,
   fixedFilter,
+  focusOrderId,
+  onFocusOrderDone,
   orders,
   customers,
   menu,
@@ -764,6 +767,30 @@ export default function OrdersPage({
   const [date, setDate] = useState('');
   const wide = useWide();
   const [selectedId, setSelectedId] = useState(null);
+  // A1 (audit 06/12): App dẫn tới một đơn cụ thể (bấm thông báo đơn web) — về đúng
+  // trạm Chờ xử lý, bỏ tìm kiếm/lọc ngày, chọn thẻ đơn đó, tô xanh vài giây và cuộn tới.
+  const [flashId, setFlashId] = useState(null);
+  useEffect(() => {
+    if (!focusOrderId) return;
+    setFilterState('pending');
+    setQuery('');
+    setSearchQ('');
+    setDate('');
+    setSelectedId(focusOrderId);
+    setFlashId(focusOrderId);
+    onFocusOrderDone?.();
+  }, [focusOrderId, onFocusOrderDone]);
+  useEffect(() => {
+    if (!flashId) return undefined;
+    const scroll = setTimeout(() => {
+      document.querySelector(`[data-order-id="${flashId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 150);
+    const clear = setTimeout(() => setFlashId(null), 3200);
+    return () => {
+      clearTimeout(scroll);
+      clearTimeout(clear);
+    };
+  }, [flashId]);
   // Tab đơn đã xong / đã huỷ / kết quả tìm kiếm có thể có hàng trăm đơn: chỉ vẽ 30 đơn đầu, bấm để xem thêm
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => setLimit(PAGE), [filter, type, query, date]);
@@ -789,7 +816,11 @@ export default function OrdersPage({
   const visible = useMemo(() => {
     // Hàng "Chờ nấu" là hàng chung của bếp: gộp cả đơn giao và đơn đến lấy, không chia theo tab loại đơn.
     // Ở mục "Chờ nấu" riêng (fixedFilter), tìm kiếm cũng quét toàn bộ đơn như hàng nấu gộp.
-    const pool = searching ? (fixedFilter ? orders : ofType) : filter === 'cooking' ? orders : ofType;
+    // A2/B2 (audit 06/12): trạm "Chờ xử lý" cũng gộp cả 2 loại như Chờ nấu — trước đây
+    // tab loại đơn (mặc định Đến lấy) che mất đơn giao trong hộp thư, tìm cũng không thấy (S2/S3).
+    // Tab loại đơn chỉ còn tác dụng ở các mục đã xong (Hoàn thành / Đang giao / Đã ship…).
+    const mergedType = !fixedType && (filter === 'pending' || filter === 'cooking');
+    const pool = searching ? (fixedFilter || mergedType ? orders : ofType) : filter === 'cooking' || mergedType ? orders : ofType;
     // Chờ xử lý / Chờ nấu lọc theo TUẦN bán hàng, các mục khác lọc theo ngày (xem lib/dateFilter)
     const matchDate = filter === 'pending' || filter === 'cooking' ? matchesDateInWeek : matchesDate;
     const list = searching
@@ -807,10 +838,16 @@ export default function OrdersPage({
   const tabCounts = useMemo(
     () =>
       Object.fromEntries(
-        FILTERS.map((f) => [f.id, (f.id === 'cooking' ? orders : ofType).filter(f.match).length]),
+        FILTERS.map((f) => [
+          f.id,
+          (f.id === 'cooking' || (f.id === 'pending' && !fixedType) ? orders : ofType).filter(f.match).length,
+        ]),
       ),
-    [orders, ofType],
+    [orders, ofType, fixedType],
   );
+  // A3: còn bao nhiêu đơn đã xác nhận mà chưa ai nhắn cho khách (chip trên thẻ sống
+  // tới khi nhắn — xem needsCustomerMessage); hiện một dòng nhỏ trên điện thoại.
+  const unmessagedCount = useMemo(() => orders.filter(needsCustomerMessage).length, [orders]);
   const capped = searching || filter !== 'pending';
   const shown = capped ? visible.slice(0, limit) : visible;
 
@@ -917,12 +954,12 @@ export default function OrdersPage({
     <div className="staff-stagger mx-auto max-w-2xl pb-24 md:max-w-5xl xl:max-w-7xl">
       {!routeAllowed && (
       <div className="sticky top-16 z-10 bg-page pb-2 pt-2">
-      {!fixedType && !fixedFilter && (
+      {!fixedType && !fixedFilter && filter !== 'pending' && filter !== 'cooking' && (
         <div className="mb-3 grid grid-cols-2 gap-2">
           {Object.entries(ORDER_TYPES).map(([id, info]) => {
             const active = type === id;
             const waiting = orders.filter(
-              (o) => o.status === 'pending' && (id === 'delivery' ? o.type === 'delivery' : o.type !== 'delivery'),
+              (o) => isInboxOrder(o) && (id === 'delivery' ? o.type === 'delivery' : o.type !== 'delivery'),
             ).length;
             return (
               <button
@@ -988,6 +1025,12 @@ export default function OrdersPage({
             </div>
           )}
 
+          {unmessagedCount > 0 && !searching && (
+            <p className="mb-3 px-1 text-sm font-semibold text-amber-700 lg:hidden">
+              Chưa nhắn khách: {unmessagedCount} đơn — mở thẻ đơn, bấm Nhắn khách
+            </p>
+          )}
+
           {!fixedFilter && (
           <div ref={tabsRef} data-no-swipe className={`mb-4 flex gap-2 overflow-x-auto ${searching ? 'hidden' : ''}`}>
             {FILTERS.map((f) => {
@@ -1034,8 +1077,10 @@ export default function OrdersPage({
                   <p className="mb-2 text-sm text-slate-500">
                     {cookingView
                       ? 'Xếp theo giờ cần xong sớm nhất (giờ giao / giờ lấy)'
-                      : !searching && (filter === 'pending' || filter === 'done' || filter === 'delivering')
-                        ? `Xếp theo ${ORDER_TYPES[type].timeLabel.toLowerCase()} sớm nhất`
+                      : !searching && filter === 'pending'
+                        ? 'Xếp theo giờ giao / giờ lấy sớm nhất'
+                        : !searching && (filter === 'done' || filter === 'delivering')
+                          ? `Xếp theo ${ORDER_TYPES[type].timeLabel.toLowerCase()} sớm nhất`
                         : 'Mới nhất lên trước'}
                   </p>
                   <div className="flex gap-2">
@@ -1114,6 +1159,7 @@ export default function OrdersPage({
                                 selected={order.id === selected.id}
                                 onSelect={setSelectedId}
                                 batchLabel={cookingView ? batchLabelOf(order) : null}
+                                flash={flashId === order.id}
                               />
                             ))}
                           </ul>
@@ -1124,6 +1170,7 @@ export default function OrdersPage({
                       <OrderCard
                         key={selected.id}
                         order={selected}
+                        flash={flashId === selected.id}
                       now={now}
                       shopName={settings.shopName}
                       shopAddress={settings.shopAddress}
@@ -1152,6 +1199,7 @@ export default function OrdersPage({
                             <OrderCard
                               key={order.id}
                               order={order}
+                              flash={flashId === order.id}
                             now={now}
                             shopName={settings.shopName}
                             shopAddress={settings.shopAddress}

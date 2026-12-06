@@ -183,7 +183,7 @@ for (const app of ['google', 'apple']) {
   check('chip: đã nhắn (có messagedAt) → ẩn', needsCustomerMessage({ ...base, messagedAt: '2026-11-21T01:05:00.000Z' }) === false);
   check('chip: chưa xác nhận → ẩn', needsCustomerMessage({ source: 'web', status: 'pending' }) === false);
   check('chip: đơn nhân viên nhập → ẩn', needsCustomerMessage({ status: 'pending', confirmedAt: base.confirmedAt }) === false);
-  check('chip: đơn đã xong (done) → ẩn', needsCustomerMessage({ ...base, status: 'done' }) === false);
+  check('chip: đơn đã xong (done) → VẪN HIỆN (A3 audit 06/12: chip sống tới khi nhắn/bỏ qua)', needsCustomerMessage({ ...base, status: 'done' }) === true);
   check('chip: đơn đã huỷ → ẩn', needsCustomerMessage({ ...base, status: 'cancelled' }) === false);
 }
 
