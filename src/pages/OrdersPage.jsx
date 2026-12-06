@@ -30,7 +30,7 @@ import RoutePlanner from '../components/RoutePlanner';
 import { normalizeText } from '../hooks/useCustomers';
 import useSwipe from '../hooks/useSwipe';
 import useWide from '../hooks/useWide';
-import { computeBatches, isCookingOrder, isInboxOrder } from '../lib/batches';
+import { batchDayLabel, computeBatches, isCookingOrder, isInboxOrder, splitCookingWeeks } from '../lib/batches';
 import { dishThumb } from '../lib/dishPhotos';
 import { dueInfo, formatDue } from '../lib/due';
 import { cachedGeocode, geocode } from '../lib/geo';
@@ -376,18 +376,23 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
         </div>
       )}
 
-      {/* Đơn giao hàng còn chờ xử lý mà thiếu địa chỉ / giờ giao: báo ngay từ bước xác nhận,
-          kẻo tới lúc đi giao mới phát hiện và bị loại khỏi lộ trình */}
-      {order.type === 'delivery' && order.status === 'pending' && (!order.customer?.address || !order.deliverAt) && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {!order.customer?.address && (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Thiếu địa chỉ giao</span>
-          )}
-          {!order.deliverAt && (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Thiếu giờ giao</span>
-          )}
-        </div>
-      )}
+      {/* Đơn còn chờ xử lý mà thiếu địa chỉ / giờ giao, hoặc có ngày mà chưa chốt giờ
+          (timeTbd — A4): báo ngay từ bước xác nhận, kẻo tới lúc đi giao mới phát hiện.
+          Chip "Chưa hẹn giờ" hiện cho CẢ 2 loại đơn. */}
+      {order.status === 'pending' &&
+        (order.timeTbd || (order.type === 'delivery' && (!order.customer?.address || !order.deliverAt))) && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {order.timeTbd && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Chưa hẹn giờ</span>
+            )}
+            {order.type === 'delivery' && !order.customer?.address && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Thiếu địa chỉ giao</span>
+            )}
+            {order.type === 'delivery' && !order.deliverAt && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Thiếu giờ giao</span>
+            )}
+          </div>
+        )}
 
       {/* Đã xác nhận trên máy không có SMS (vd PC) mà chưa máy nào nhắn cho khách:
           nhắc để điện thoại nhắn bù, tránh xác nhận xong rồi quên nhắn */}
@@ -764,6 +769,9 @@ export default function OrdersPage({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
   const [query, setQuery] = useState('');
+  // B6 (audit 06/12): trên điện thoại ô tìm kiếm + lịch thu gọn sau một nút,
+  // danh sách đơn thêm được một khoảng màn hình; máy rộng luôn hiện như cũ.
+  const [searchOpen, setSearchOpen] = useState(false);
   const [date, setDate] = useState('');
   const wide = useWide();
   const [selectedId, setSelectedId] = useState(null);
@@ -902,22 +910,55 @@ export default function OrdersPage({
   }, [orders, onPatchOrder]);
   const batchLabelOf = (order) => {
     const b = batchPlan?.byOrder.get(order.id);
-    return b ? `Đợt ${b.batchIndex} · #${b.positionInBatch}` : null;
+    if (!b) return null;
+    // A8: có nhiều ngày giao thì nhãn đợt kèm ngày ("T7 12/12 · Đợt 1 · #1"),
+    // hai đợt cùng số của hai ngày khỏi trùng nhau
+    return multiDay
+      ? `${batchDayLabel(b.dayKey)} · Đợt ${b.batchIndex} · #${b.positionInBatch}`
+      : `Đợt ${b.batchIndex} · #${b.positionInBatch}`;
   };
   // Đơn trễ tách nhóm riêng lên đầu hàng chờ nấu; phần còn lại giữ nguyên thứ tự giờ cần xong
   const lateList = cookingView ? visible.filter((o) => batchPlan.lateIds.has(o.id)) : [];
   const restList = cookingView ? visible.filter((o) => !batchPlan.lateIds.has(o.id)) : visible;
-  const restShown = capped ? restList.slice(0, limit) : restList;
+  // A8: Chờ nấu mặc định chỉ hiện tuần bán hiện tại (đơn tồn tuần trước vẫn ở
+  // nhóm chính); đơn TUẦN SAU gập riêng ở cuối, bấm mới mở
+  const weekSplit = cookingView ? splitCookingWeeks(restList, now) : { current: restList, next: [] };
+  const restShown = capped ? weekSplit.current.slice(0, limit) : weekSplit.current;
+  const [showNextWeek, setShowNextWeek] = useState(false);
+  // B5: ở mục Hoàn thành, đơn đến lấy đã nấu xong tách thành nhóm riêng
+  // "Chờ khách lấy (N)" — thẻ của nhóm đã có sẵn nút "Khách đã lấy" + "Đã thu"
+  const doneView = !searching && filter === 'done';
+  const pickupReadyList = doneView ? visible.filter((o) => o.type !== 'delivery') : [];
+  const doneRestList = doneView ? visible.filter((o) => o.type === 'delivery') : visible;
+  const doneShown = capped ? doneRestList.slice(0, limit) : doneRestList;
   const sections = cookingView
     ? [
-        ...(lateList.length ? [{ key: 'late', title: 'Đơn trễ — nhận luôn giao luôn', list: lateList }] : []),
+        ...(lateList.length ? [{ key: 'late', title: 'Đơn trễ — nhận luôn giao luôn', tone: 'amber', list: lateList }] : []),
         { key: 'main', title: null, list: restShown },
+        ...(weekSplit.next.length
+          ? [
+              {
+                key: 'nextweek',
+                title: `Tuần sau (${weekSplit.next.length})`,
+                tone: 'slate',
+                collapsible: true,
+                expanded: showNextWeek,
+                list: showNextWeek ? weekSplit.next : [],
+              },
+            ]
+          : []),
       ]
-    : [{ key: 'main', title: null, list: shown }];
+    : doneView && pickupReadyList.length
+      ? [
+          { key: 'pickup-ready', title: `Chờ khách lấy (${pickupReadyList.length})`, tone: 'emerald', list: pickupReadyList },
+          { key: 'main', title: null, list: doneShown },
+        ]
+      : [{ key: 'main', title: null, list: shown }];
   const displayList = sections.flatMap((s) => s.list);
   const selected = displayList.find((o) => o.id === selectedId) ?? displayList[0];
-  const hasMore = cookingView ? restShown.length < restList.length : shown.length < visible.length;
-  const moreCount = cookingView ? restList.length - restShown.length : visible.length - shown.length;
+  const displayedCount = sections.reduce((n, s) => n + s.list.length, 0);
+  const hasMore = displayedCount < visible.length;
+  const moreCount = visible.length - displayedCount;
   const multiDay = batchPlan ? new Set(batchPlan.batches.map((b) => b.dayKey)).size > 1 : false;
 
   const filterLabel = (f) => (f.id === 'shipped' ? statusLabel('shipped', type) : f.label);
@@ -986,7 +1027,15 @@ export default function OrdersPage({
 
       {!routeAllowed && (
         <>
-          <div className="mb-3 flex gap-2">
+          {!searchOpen && !searching && (
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="mb-3 flex min-h-11 w-full items-center gap-2 rounded-2xl border border-slate-200 bg-card px-4 py-2.5 text-left text-base text-slate-400 lg:hidden"
+            >
+              <Search size={18} className="shrink-0" /> Tìm tên, SĐT, số đơn, món…
+            </button>
+          )}
+          <div className={`mb-3 gap-2 ${searchOpen || searching ? 'flex' : 'hidden'} lg:flex`}>
             <div className="relative min-w-0 flex-1">
               <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -1146,11 +1195,25 @@ export default function OrdersPage({
                     <div className="space-y-4">
                       {sections.map((sec) => (
                         <div key={sec.key}>
-                          {sec.title && (
-                            <h3 className="mb-2 flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 font-bold text-amber-800">
-                              <AlarmClock size={17} /> {sec.title}
-                            </h3>
-                          )}
+                          {sec.title &&
+                            (sec.collapsible ? (
+                              <button
+                                onClick={() => setShowNextWeek((v) => !v)}
+                                aria-expanded={sec.expanded}
+                                className="mb-2 flex w-full items-center gap-2 rounded-2xl bg-slate-100 px-4 py-2.5 text-left font-bold text-slate-700"
+                              >
+                                <Clock size={17} /> {sec.title}
+                                <span className="ml-auto text-sm font-semibold">{sec.expanded ? 'Thu gọn' : 'Mở ra'}</span>
+                              </button>
+                            ) : (
+                              <h3
+                                className={`mb-2 flex items-center gap-2 rounded-2xl px-4 py-2.5 font-bold ${
+                                  sec.tone === 'emerald' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {sec.tone === 'emerald' ? <ShoppingBag size={17} /> : <AlarmClock size={17} />} {sec.title}
+                              </h3>
+                            ))}
                           <ul className="divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-card">
                             {sec.list.map((order) => (
                               <OrderRow
@@ -1189,11 +1252,25 @@ export default function OrdersPage({
                   <div className="space-y-3">
                     {sections.map((sec) => (
                       <div key={sec.key}>
-                        {sec.title && (
-                          <h3 className="mb-2 flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 font-bold text-amber-800">
-                            <AlarmClock size={17} /> {sec.title}
-                          </h3>
-                        )}
+                          {sec.title &&
+                            (sec.collapsible ? (
+                              <button
+                                onClick={() => setShowNextWeek((v) => !v)}
+                                aria-expanded={sec.expanded}
+                                className="mb-2 flex w-full items-center gap-2 rounded-2xl bg-slate-100 px-4 py-2.5 text-left font-bold text-slate-700"
+                              >
+                                <Clock size={17} /> {sec.title}
+                                <span className="ml-auto text-sm font-semibold">{sec.expanded ? 'Thu gọn' : 'Mở ra'}</span>
+                              </button>
+                            ) : (
+                              <h3
+                                className={`mb-2 flex items-center gap-2 rounded-2xl px-4 py-2.5 font-bold ${
+                                  sec.tone === 'emerald' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {sec.tone === 'emerald' ? <ShoppingBag size={17} /> : <AlarmClock size={17} />} {sec.title}
+                              </h3>
+                            ))}
                         <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3 md:space-y-0">
                           {sec.list.map((order) => (
                             <OrderCard

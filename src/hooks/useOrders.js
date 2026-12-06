@@ -65,7 +65,7 @@ export default function useOrders(account) {
   //          shippedAt (ISO | null): đã bấm "Đã giao xong" / "Đã lấy" — setStatus tự ghi khi vào trạng thái shipped,
   //          geo ({ lat, lng, zone, for } | undefined): toạ độ địa chỉ giao đã tra, lưu trên đơn để mọi máy
   //          tính đợt/lộ trình giống nhau (xem lib/orderGeo.js); `for` là địa chỉ mà toạ độ thuộc về }
-  const addOrder = ({ type, customer, deliverAt, table, note, items, shippingFee, discount }) =>
+  const addOrder = ({ type, customer, deliverAt, table, note, items, shippingFee, discount, timeTbd }) =>
     setOrders((prev) => [
       {
         id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
@@ -74,6 +74,8 @@ export default function useOrders(account) {
         type,
         customer,
         deliverAt,
+        // A4: có ngày mà chưa chốt giờ → đơn mang giờ mặc định + cờ này để hiện chip "Chưa hẹn giờ"
+        ...(timeTbd ? { timeTbd: true } : {}),
         table,
         note: note.trim(),
         items,

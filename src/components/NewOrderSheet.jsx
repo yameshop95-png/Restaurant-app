@@ -23,13 +23,33 @@ const localDateTime = (date = new Date()) => {
 
 const moneyText = (n) => (n ? String(n) : '');
 
+// Thứ Bảy gần nhất (hôm nay là thứ Bảy thì lấy hôm nay) dạng "YYYY-MM-DD" —
+// ngày giao mặc định của đơn mới, đúng nhịp bán cuối tuần của quán (B4).
+export function nextSaturdayKey(from = new Date()) {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Ghép ngày + giờ thành deliverAt (A4): có ngày mà TRỐNG giờ thì KHÔNG làm mất
+// ngày như trước (deliverAt từng thành null) — lấy giờ mặc định (đơn giao: đầu
+// khung giao 07:00; đơn đến lấy: 12:00) và đặt cờ timeTbd để app hiện chip
+// "Chưa hẹn giờ". Không có ngày thì vẫn để trống như quyết định #98.
+export function composeDeliverAt(form, isDelivery) {
+  if (!form.date) return { deliverAt: null, timeTbd: false };
+  if (form.time) return { deliverAt: new Date(`${form.date}T${form.time}`).toISOString(), timeTbd: false };
+  const fallback = isDelivery ? '07:00' : '12:00';
+  return { deliverAt: new Date(`${form.date}T${fallback}`).toISOString(), timeTbd: true };
+}
+
 function initialForm(order) {
   if (!order) {
     return {
       name: '',
       phone: '',
       address: '',
-      date: localDateTime().slice(0, 10),
+      date: nextSaturdayKey(),
       time: '',
       table: '',
       note: '',
@@ -102,10 +122,14 @@ const inputClass = (error) =>
 export default function NewOrderSheet({ type, order, menu, customers = [], orders = [], zones = DEFAULT_ZONES, onSubmit, onClose }) {
   // Sửa đơn: loại đơn lấy theo chính ĐƠN (không theo tab đang mở — tìm kiếm có thể
   // mở ra đơn khác loại) và cho phép đổi Giao hàng ↔ Đến lấy ngay trong form khi
-  // đơn chưa đi giao (đang chờ xử lý / đã nấu xong). Tạo đơn mới vẫn theo `type`.
+  // đơn chưa đi giao (đang chờ xử lý / đã nấu xong).
+  // A4+B4 (audit 06/12): TẠO MỚI cũng chọn loại ngay trong form — trước đây mở form
+  // từ Chờ nấu là đơn luôn thành "đến lấy" vì khoá cứng theo tab đang mở (S4).
   const canSwitchType = !!order && (order.status === 'pending' || order.status === 'done');
-  const [editType, setEditType] = useState(() => (order?.type === 'delivery' ? 'delivery' : 'pickup'));
-  const activeType = order ? editType : type;
+  const [formType, setFormType] = useState(() =>
+    order ? (order.type === 'delivery' ? 'delivery' : 'pickup') : type === 'delivery' ? 'delivery' : 'pickup',
+  );
+  const activeType = order && !canSwitchType ? (order.type === 'delivery' ? 'delivery' : 'pickup') : formType;
   const isDelivery = activeType === 'delivery';
   const typeInfo = ORDER_TYPES[isDelivery ? 'delivery' : 'pickup'];
   const [form, setForm] = useState(() => initialForm(order));
@@ -207,9 +231,9 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
       return;
     }
     const round = (n) => Math.round(n * 100) / 100;
-    // Chưa chốt ngày/giờ thì đơn chưa có giờ giao (deliverAt null) — app đã có
-    // sẵn các chỗ xử lý đơn thiếu giờ: chip "Thiếu giờ giao", trừ khỏi lộ trình.
-    const deliverAt = form.date && form.time ? new Date(`${form.date}T${form.time}`).toISOString() : null;
+    // Có ngày mà trống giờ: giữ ngày bằng giờ mặc định + cờ timeTbd (A4).
+    // Không có ngày: deliverAt vẫn null như quyết định #98.
+    const { deliverAt, timeTbd } = composeDeliverAt(form, isDelivery);
     // Đơn mới: cùng khách đã có đơn (chưa huỷ) cùng ngày → hỏi lại, tránh 2 người nhập cùng 1 đơn
     if (!order) {
       const draft = {
@@ -222,13 +246,14 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
         const same = findDuplicate(draft, orders, { sameItems: true });
         const at = new Date(dup.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         const msg = same
-          ? `Đơn #${same.number} của ${same.customer?.name || 'khách này'} đã có y hệt món này cùng ngày (tạo lúc ${at}). Vẫn tạo thêm đơn mới?`
-          : `Khách ${dup.customer?.name || ''} đã có đơn #${dup.number} cùng ngày (tạo lúc ${at}). Vẫn tạo thêm đơn mới?`;
+          ? `Đơn #${same.number} của ${same.customer?.name || 'khách này'} đã có y hệt món này cùng tuần (tạo lúc ${at}). Vẫn tạo thêm đơn mới?`
+          : `Khách ${dup.customer?.name || ''} đã có đơn #${dup.number} cùng tuần (tạo lúc ${at}). Vẫn tạo thêm đơn mới?`;
         if (!window.confirm(msg)) return;
       }
     }
     onSubmit({
       type: activeType,
+      timeTbd,
       customer: {
         name: form.name.trim(),
         phone: form.phone.trim(),
@@ -326,20 +351,20 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
     <div className="staff-scrim fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
       <div className="staff-sheet flex max-h-[95vh] w-full flex-col rounded-t-3xl bg-card sm:max-w-lg sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-lg font-bold text-slate-900">{order ? `Sửa đơn #${order.number}` : TITLE[type]}</h2>
+          <h2 className="text-lg font-bold text-slate-900">{order ? `Sửa đơn #${order.number}` : TITLE[activeType]}</h2>
           <button onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Đóng">
             <X size={22} />
           </button>
         </div>
 
         <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {canSwitchType && (
+          {(!order || canSwitchType) && (
             <div>
               <p className="mb-1 text-sm font-semibold text-slate-700">Loại đơn</p>
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Loại đơn">
                 <button
                   type="button"
-                  onClick={() => setEditType('delivery')}
+                  onClick={() => setFormType('delivery')}
                   aria-pressed={isDelivery}
                   className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'}`}
                 >
@@ -347,14 +372,14 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditType('pickup')}
+                  onClick={() => setFormType('pickup')}
                   aria-pressed={!isDelivery}
                   className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${!isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'}`}
                 >
                   <ShoppingBag size={16} /> Đến lấy
                 </button>
               </div>
-              {editType !== (order.type === 'delivery' ? 'delivery' : 'pickup') && (
+              {order && formType !== (order.type === 'delivery' ? 'delivery' : 'pickup') && (
                 <p className="mt-1.5 text-xs font-semibold text-amber-700">
                   {isDelivery
                     ? 'Đã đổi sang giao hàng: cần có địa chỉ, phí ship tự tính theo vùng.'

@@ -5,10 +5,14 @@
 // được ở đơn #93 ngày 4/12/2026. Giữ nguyên: số đơn, trạng thái, thanh toán,
 // các mốc thời gian và mọi trường form không đụng tới. Thiếu `type` trong dữ
 // liệu gửi xuống thì giữ loại cũ.
-export function applyOrderEdit(o, { type, customer, deliverAt, table, note, items, shippingFee, discount }) {
+export function applyOrderEdit(o, { type, customer, deliverAt, table, note, items, shippingFee, discount, timeTbd }) {
   return {
     ...o,
     ...(type ? { type } : {}),
+    // A4 (audit 06/12): cờ "chưa hẹn giờ" — form luôn gửi kèm (true/false) nên
+    // ghi thẳng; thiếu hẳn trong dữ liệu gửi xuống thì giữ cờ cũ. Thiếu dòng này
+    // là cờ bị nuốt y như lỗi `type` của PR #111.
+    ...(timeTbd !== undefined ? { timeTbd: !!timeTbd } : {}),
     customer,
     deliverAt,
     table,
