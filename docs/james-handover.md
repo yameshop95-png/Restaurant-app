@@ -120,15 +120,18 @@
   vòng chỉ 2 lát: Đã thanh toán `#3b82f6` / Chưa thanh toán `#f87171`.
   Cả hai dùng chung `src/lib/donut.js` (`donutSegments(values, circumference, {gap, strokeWidth})` —
   không truyền options thì ra các trường cũ cho Chốt ca; có gap thì thêm `drawLength`/`drawOffset`).
-  Định nghĩa tiền tuần lấy từ `summarize()` (`src/lib/stats.js`): đơn chưa huỷ, `createdAt` từ 00:00 thứ Hai;
+  Định nghĩa tiền tuần lấy từ `summarize()` (`src/lib/stats.js`): đơn chưa huỷ, thuộc tuần theo
+  **ngày bán `saleDate` (`deliverAt ?? createdAt`)** — KHÔNG còn theo `createdAt` như ghi cũ (đã đổi từ PR #84);
   đã thanh toán = đơn có `paid = true` (`weekPaid`), chưa thanh toán = `weekRevenue − weekPaid` (`weekUnpaid`).
+  Quy ước doanh thu tuần (gồm đơn web chưa xác nhận + đơn giao không được, chỉ trừ đơn huỷ) đã ghi rõ
+  ở đầu `summarize` (D-j, PR 6 của issue #113).
 - **Quy trình giao hàng** (Paul chốt 21/11; GĐ1 = PR #52, tài liệu đầy đủ `quy-trinh-giao-hang-de-xuat-2026-11-21.md`
   ở workspace của James): đơn giao có trạng thái **`delivering` "Đang giao"** giữa `done` và `shipped`
   (nút "Đã mang đi" → `delivering`, "Đã giao xong" → `shipped`); đơn đến lấy KHÔNG có bước này.
   `PREVIOUS_STATUS` giữ `shipped: 'done'` cho đơn đến lấy; OrdersPage tự phân biệt theo loại đơn
-  (đơn giao: shipped quay về `delivering`). `RoutePlanner` chỉ chạy trên đơn `delivering` có
-  `deliverAt` hôm nay hoặc sớm hơn (đơn tồn hôm trước hiện ở khung "Đã trễ giờ"; thiếu `deliverAt`
-  hiện ở nhóm cuối "Chưa có giờ giao" — không bao giờ giấu đơn đang trên xe). Chỉ đường **từng chặng**,
+  (đơn giao: shipped quay về `delivering`). `RoutePlanner` chạy trên **mọi** đơn `delivering`
+  (bộ lọc "deliverAt hôm nay hoặc sớm hơn" đã bị **PR #59 bỏ hẳn** — ghi chú cũ ở đây đã stale, D-k/PR 6);
+  thiếu `deliverAt` hiện ở nhóm cuối "Chưa có giờ giao" — không bao giờ giấu đơn đang trên xe. Chỉ đường **từng chặng**,
   mặc định **Apple Maps**, Google Maps là phụ; nút "Gửi lộ trình cho shipper" giữ nguyên.
   Hàng chờ nấu gộp chung đơn giao + đến lấy (bộ lọc "Chờ nấu": `pending` + đã xác nhận — web có
   `confirmedAt`, đơn tại quán mặc định xác nhận; riêng view này gộp cả hai loại đơn).
@@ -161,7 +164,8 @@
 ## 5. Việc còn mở / cảnh báo đã biết (chưa ai làm)
 
 - ⚠️ **`matchZone` (JS) và `match_zone` (SQL) đã lệch nhau** về dấu tiếng Việt (JS bỏ dấu, SQL chỉ hạ chữ thường)
-  → phí ship đơn web có thể khác giữa client và server. Cần hợp nhất.
+  → phí ship đơn web có thể khác giữa client và server. **PR 6 (issue #113) đã soạn `sql/match_zone.sql`**
+  (SQL bỏ dấu như JS) — còn chờ Paul chạy file trên Supabase thì mới hết lệch trên DB live.
 - **Dự báo (forecast)**: hệ số Tết học từ đúng 1 tuần Tết lịch sử và có thể bị tính trùng với nhóm ngày lễ;
   độ chính xác hiển thị có thể dựa trên chỉ 1 tuần backtest (lạc quan giả); `forecastLog` lưu 104 tuần nhưng
   chưa có code so với thực tế; danh sách chuẩn bị món chưa dùng kết quả dự báo.
@@ -273,7 +277,10 @@ Paul báo: 7 điểm mà chạy 48 km / gần 2 tiếng, vì lộ trình cũ x�
   - Trong mỗi bên sông, điểm gần nhất đi trước. Không gom theo suburb nữa, vì trên mẫu gom theo suburb dài hơn khoảng 15%.
   - Xác định bên sông theo thứ tự: tên khu ở `shippingZones` → postcode 3xxx/2xxx → chữ VIC/NSW → vĩ độ (khoảng -36.095).
   - Bên quán lấy từ `settings.shopAddress`; không đọc được thì mặc định Wodonga.
-- `RoutePlanner.jsx`: thêm nút chọn **Theo khu vực** (mặc định) / **Theo giờ hẹn** (kiểu cũ, còn chọn khung giờ 15/30/60). Lựa chọn lưu trong `localStorage.routeMode`. Đầu mỗi phần dùng icon MapPin.
+- `RoutePlanner.jsx`: thêm nút chọn **Theo khu vực** (mặc định) / **Theo giờ hẹn** (kiểu cũ, còn chọn khung giờ 15/30/60). Lựa chọn lưu trong `localStorage.routeMode`.
+  **ĐÃ BỊ THAY (D-k/PR 6 ghi lại):** PR #112 (04/12) đổi mặc định sang "Theo giờ" cho máy chưa chọn;
+  PR #117 (PR 4 của issue #113) bỏ hẳn công tắc trên màn lộ trình — chế độ nay nằm trong **Cài đặt**
+  (`settings.routeMode`, mặc định `'area'` = theo khu vực có ràng buộc khung giờ). Đừng dựng lại mặc định 24/11 này. Đầu mỗi phần dùng icon MapPin.
 - `planRoute` cũ không đổi. **Đợt nấu (`batches.js`) vẫn xếp theo giờ**, cố ý giữ như vậy để bếp nấu theo giờ hẹn.
 - Test: `npm run test:routelinks` có thêm 15 ca (tổng 60). Trên mẫu 7 điểm xen kẽ hai bên: 54,5 km theo kiểu cũ, 25,3 km theo khu vực (đều là km đường chim bay).
 

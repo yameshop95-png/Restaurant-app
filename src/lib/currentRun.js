@@ -9,17 +9,19 @@
 import { isCookingOrder, isInboxOrder } from './batches';
 import { dishKey, dishLabel } from './dishKey';
 import { saleDate } from './saleDate';
+import { primarySaturday, sellingSaturdays } from './sellingWeek';
 import { orderTotal, startOfWeek } from './stats';
 import { sideOf } from './route';
 
 const DAY = 86400000;
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-// Thứ Bảy của đợt hiện tại (00:00) + mốc Thứ Hai đầu tuần giao của đợt.
+// Thứ Bảy của đợt hiện tại (00:00): qua helper "tuần bán" DÙNG CHUNG
+// (lib/sellingWeek, D-d) — cùng định nghĩa với Màn hình chính và Phiếu làm
+// hàng. Chủ nhật: đợt chính là thứ Bảy tuần sau, nhưng sellingSaturdays còn
+// trả thêm đợt vừa xong để màn hình ghi rõ cả hai (xem `runs` ở currentRun).
 export function runSaturdayOf(now = new Date()) {
-  const monday = startOfWeek(now);
-  if (now.getDay() === 0) return new Date(monday.getTime() + 12 * DAY); // Chủ nhật → thứ Bảy tuần sau
-  return new Date(monday.getTime() + 5 * DAY);
+  return primarySaturday(now);
 }
 
 const saturdayOfWeek = (d) => new Date(startOfWeek(d).getTime() + 5 * DAY);
@@ -155,6 +157,10 @@ export function currentRun(orders, now = new Date(), { forecast = null, homeSide
 
   return {
     saturday,
+    // D-d: các đợt liên quan theo helper dùng chung — Chủ nhật có 2 phần tử
+    // (vừa xong + sắp tới, có nhãn ngày) để thẻ Đợt này ghi rõ thay vì âm
+    // thầm nhảy sang đợt sau như trước.
+    runs: sellingSaturdays(now),
     received,
     pace,
     cumulative,

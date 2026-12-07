@@ -202,10 +202,10 @@ function DishThumb({ name }) {
   return <img src={photo} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
 }
 
-function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash }) {
+function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetStatus, onSetPaid, onMarkStep, batchLabel, duplicateOf, flash, webOrdering = null, stickyChrome = false }) {
   const status = STATUS[order.status];
   const cancelled = order.status === 'cancelled';
-  const due = dueInfo(order, now);
+  const due = dueInfo(order, now, webOrdering);
   const [shareMsg, setShareMsg] = useState(null);
   // Bấm "Đã thanh toán" thì hỏi khách trả bằng gì
   const [choosingPay, setChoosingPay] = useState(false);
@@ -236,7 +236,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
           <AlarmClock size={18} className="shrink-0" /> {formatDue(due)}
         </p>
       )}
-      <div className="flex items-start justify-between gap-3">
+      <div data-card-header className={`${stickyChrome ? 'sticky -top-4 z-10 ' : ''}-mx-4 -mt-4 flex items-start justify-between gap-3 bg-card px-4 pb-2 pt-4`}>
         <div className="min-w-0">
           <p className="text-lg font-bold text-slate-900">
             #{order.number}
@@ -483,7 +483,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       )}
 
       {order.status === 'failed' && (
-        <div className="mt-3 space-y-2">
+        <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 mt-3 space-y-2 bg-card px-4 pb-4 pt-2' : 'mt-3 space-y-2'}>
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
             Giao không được. Gọi khách hẹn lại rồi bấm Giao lại, hoặc huỷ đơn.
           </p>
@@ -505,7 +505,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
       )}
 
       {(order.status === 'done' || order.status === 'delivering') && (
-        <div className="mt-3 flex gap-2">
+        <div data-card-actions className={`${stickyChrome ? 'sticky -bottom-4 z-10 ' : ''}-mx-4 -mb-4 mt-3 flex gap-2 bg-card px-4 pb-4 pt-2`}>
           <button
             onClick={() =>
               onSetStatus(order.id, order.status === 'done' && order.type === 'delivery' ? 'delivering' : 'shipped')
@@ -585,7 +585,7 @@ function OrderCard({ order, now, shopName, shopAddress, mapsApp, onEdit, onSetSt
         ))}
 
       {order.status === 'pending' && (
-        <div className="mt-2 space-y-2">
+        <div data-card-actions className={stickyChrome ? 'sticky -bottom-4 z-10 -mx-4 -mb-4 mt-2 space-y-2 bg-card px-4 pb-4 pt-2' : 'mt-2 space-y-2'}>
           {stage === 'received' && (
             <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Kiểm tra làm được và đủ món rồi bấm Xác nhận đơn. Nhắn khách làm lúc nào cũng được, máy nào cũng được.
@@ -1265,15 +1265,17 @@ export default function OrdersPage({
                         </div>
                       ))}
                     </div>
-                    <ul className="sticky top-20">
+                    <ul data-split-detail className="sticky top-[13.5rem] max-h-[calc(100dvh-14.5rem-7.5rem)] overflow-y-auto">
                       <OrderCard
                         key={selected.id}
                         order={selected}
+                        stickyChrome
                         flash={flashId === selected.id}
                       now={now}
                       shopName={settings.shopName}
                       shopAddress={settings.shopAddress}
                       mapsApp={settings.mapsApp}
+                      webOrdering={settings?.webOrdering ?? null}
                       onEdit={setEditing}
                       onSetStatus={onSetStatus}
                       onSetPaid={onSetPaid}
@@ -1317,6 +1319,7 @@ export default function OrdersPage({
                             shopName={settings.shopName}
                             shopAddress={settings.shopAddress}
                             mapsApp={settings.mapsApp}
+                            webOrdering={settings?.webOrdering ?? null}
                             onEdit={setEditing}
                             onSetStatus={onSetStatus}
                             onSetPaid={onSetPaid}
@@ -1350,11 +1353,15 @@ export default function OrdersPage({
 
       {/* Trang Đơn ship (routeAllowed) không hiện nút nổi này: shipper không tạo đơn
           ở đây, và nút từng che nút "Mở lộ trình trên Apple Maps" ở 390px (issue #79).
-          Tạo đơn vẫn có ở Đơn hàng và Chờ nấu. */}
+          Tạo đơn vẫn có ở Đơn hàng và Chờ nấu.
+          Ở lg (split view): nút nằm đè góc dưới-phải đúng chỗ hàng nút dính của
+          thẻ chi tiết (Claude đo PR #119 vòng 3: che nửa chữ "Hoàn thành") nên
+          dời sang trái, canh theo cột danh sách (lg:left-[20rem], qua khỏi
+          sidebar 18rem). Điện thoại giữ góc phải như cũ. */}
       {!routeAllowed && (
         <button
           onClick={() => setCreating(true)}
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-5 lg:bottom-6 z-20 flex items-center gap-2 rounded-full bg-blue-500 px-6 py-4 text-base font-semibold text-white shadow-lg shadow-black/40 active:bg-blue-600"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-5 lg:bottom-6 lg:left-[20rem] lg:right-auto z-20 flex items-center gap-2 rounded-full bg-blue-500 px-6 py-4 text-base font-semibold text-white shadow-lg shadow-black/40 active:bg-blue-600"
         >
           <Plus size={20} /> Tạo đơn
         </button>

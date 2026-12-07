@@ -1,24 +1,35 @@
 import useCloudList, { dataOf, shallowPatch } from './useCloudList';
 import { supabase } from '../lib/supabase';
 import { normalizeText } from '../lib/text';
+import { phoneKey } from '../lib/phoneKey';
 
 // Danh bạ khách hàng, lưu trên máy chủ dùng chung. Sao lưu/khôi phục bằng file Excel ở tab "Cài đặt app".
 
 export { normalizeText };
 
-const phoneKey = (phone) => phone.replace(/\D/g, '');
+// phoneKey DÙNG CHUNG ở lib/phoneKey (D-g, audit 06/12): +61/61 quy về đầu 0
+// như duplicates.customerKey và hàm phone_key ở SQL — trước đây hook này chỉ
+// lột chữ số nên "+61 412…" và "0412…" thành hai khách khác nhau.
 // Khách được nhận diện theo số điện thoại; không có SĐT thì theo tên.
 export const customerKey = (c) => phoneKey(c.phone ?? '') || `name:${normalizeText(c.name)}`;
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
 export function mergeInto(list, incoming) {
-  const map = new Map(list.map((c) => [customerKey(c), c]));
+  // P1 (Claude soát PR #119): TUYỆT ĐỐI không dựng Map trên TOÀN BỘ danh bạ cũ.
+  // Sau khi customerKey dùng phoneKey chung, hai bản ghi cũ có thể trùng khoá
+  // ("0412…" và "+61 412…") — Map chỉ giữ bản sau, bản kia rơi khỏi danh sách
+  // và write() sẽ gửi DELETE lên máy chủ = tự xoá khách không qua Paul duyệt.
+  // Cách đúng: giữ nguyên MỌI phần tử của list; khách mới vào chỉ khớp với bản
+  // ĐẦU TIÊN cùng khoá (nếu có) và cập nhật đúng bản đó, không thì thêm mới.
+  // Việc gộp khách trùng thật là bước riêng, chờ Paul duyệt danh sách.
+  const next = [...list];
   for (const c of incoming) {
     if (!c.name?.trim()) continue;
     const key = customerKey(c);
-    const prev = map.get(key);
+    const idx = next.findIndex((x) => customerKey(x) === key);
+    const prev = idx >= 0 ? next[idx] : undefined;
     // Giữ các thông tin khác đã có của khách (VD: đồng ý nhận tin nhắn), chỉ cập nhật tên / SĐT / địa chỉ
-    map.set(key, {
+    const merged = {
       ...prev,
       id: prev?.id ?? newId(),
       name: c.name.trim(),
@@ -30,9 +41,11 @@ export function mergeInto(list, incoming) {
         marketingConsent: c.marketingConsent,
         consentAt: c.marketingConsent ? (prev?.consentAt ?? new Date().toISOString()) : null,
       }),
-    });
+    };
+    if (idx >= 0) next[idx] = merged;
+    else next.push(merged);
   }
-  return [...map.values()];
+  return next;
 }
 
 const fromRow = (row) => ({ ...row.data, id: row.id });

@@ -214,9 +214,11 @@ export function Nav() {
           >
             {lang === 'vi' ? 'EN' : 'VI'}
           </button>
-          <Link to={path('/checkout')} className="btn btn-accent hidden px-7 py-4 text-lg sm:inline-flex">
-            {t.nav.order}
-          </Link>
+          {route.name !== 'checkout' && (
+            <Link to={path('/checkout')} className="btn btn-accent hidden px-7 py-4 text-lg sm:inline-flex">
+              {t.nav.order}
+            </Link>
+          )}
         </div>
       </div>
       <nav className="mx-auto flex h-11 max-w-6xl items-center gap-5 overflow-x-auto px-4 sm:gap-10 sm:px-6">
@@ -231,12 +233,14 @@ export function Nav() {
         )}
         {BLOG_ENABLED && item(path('/blog'), t.nav.blog, route.name === 'blog' || route.name === 'post')}
         {item('#contact', t.nav.contact, false)}
-        <Link
-          to={path('/checkout')}
-          className="btn btn-accent my-1.5 ml-auto shrink-0 px-4 py-2 text-[15px] shadow-none sm:hidden"
-        >
-          {t.nav.order}
-        </Link>
+        {route.name !== 'checkout' && (
+          <Link
+            to={path('/checkout')}
+            className="btn btn-accent my-1.5 ml-auto shrink-0 px-4 py-2 text-[15px] shadow-none sm:hidden"
+          >
+            {t.nav.order}
+          </Link>
+        )}
       </nav>
       </header>
     </>
@@ -355,8 +359,11 @@ export function Footer() {
 // Nút Messenger nổi góc dưới bên phải: khách bấm để nhắn tin cho quán. Có thanh giỏ hàng thì nằm cao lên cho khỏi che.
 export function MessengerButton() {
   const { cart, dishes, route, lang, mounted } = useSite();
-  const cartShown =
-    mounted && route.name !== 'checkout' && dishes.some((d) => d.id && cart[d.id] > 0);
+  // C5 (audit 06/12, UI6): ở trang Đặt món, thanh "Xem đơn" dưới đáy (z-20)
+  // cũng che bong bóng nếu để ở bottom 1rem — nâng bong bóng lên trên thanh
+  // đó mỗi khi giỏ có món, KỂ CẢ đang ở checkout (trước đây loại trừ
+  // checkout nên bong bóng đè lên tổng tiền của thanh "Xem đơn").
+  const cartShown = mounted && dishes.some((d) => d.id && cart[d.id] > 0);
   const label = lang === 'vi' ? 'Nhắn tin cho quán qua Messenger' : 'Message us on Messenger';
   return (
     <a

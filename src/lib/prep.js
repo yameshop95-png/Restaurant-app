@@ -3,7 +3,20 @@
 // (startOfWeek ở lib/stats); ngày xếp đơn = deliverAt ?? createdAt (trùng saleDate).
 // "Cần làm" chỉ tính đơn Chờ xử lý (pending); đơn đã Hoàn thành không cộng vào tổng làm.
 import { dishKey, dishLabel } from './dishKey.js';
+import { sellingSaturdays } from './sellingWeek.js';
 import { startOfWeek } from './stats.js';
+
+// Đợt bán liên quan tại `now` theo helper DÙNG CHUNG (lib/sellingWeek, D-d):
+// Chủ nhật trả cả đợt vừa xong (thứ Bảy hôm qua) lẫn đợt tới kèm nhãn ngày,
+// để Phiếu làm hàng ghi rõ đang xem đợt nào như Màn hình chính/Báo cáo.
+// Phần tử có kind 'just-finished'/'current' khớp khoá tuần hiện tại của
+// prepWeeks; phần tử 'next' khớp khoá tuần kế tiếp.
+export function prepSellingRuns(now = new Date()) {
+  return sellingSaturdays(now).map((r) => ({
+    ...r,
+    weekKey: weekKeyOf(r.saturday),
+  }));
+}
 
 // Đơn tính là ĐÃ XÁC NHẬN cho phiếu làm hàng (D-e, audit 06/12): đơn chờ xử lý
 // chỉ được tính khi đã qua bước xác nhận — đơn web phải có confirmedAt (đúng

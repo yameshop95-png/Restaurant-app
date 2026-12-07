@@ -147,7 +147,7 @@ export function regionReport(orders, range, zones = DEFAULT_ZONES) {
 // Gom đơn giao theo từng đợt thứ Bảy trong kỳ, chạy planRouteByArea bằng toạ độ
 // đã có sẵn (nơi gọi truyền vào: storedGeoOf trước, cachedGeocode sau — không tra
 // mạng ở đây) và cộng dồn điểm dừng / km / thời gian ước tính.
-export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', costPerKm = null, zones = DEFAULT_ZONES, now = new Date(), litresPer100km = FUEL_DEFAULTS.litresPer100km } = {}) {
+export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', costPerKm = null, zones = DEFAULT_ZONES, now = new Date(), litresPer100km = FUEL_DEFAULTS.litresPer100km, webOrdering = null } = {}) {
   const period = inPeriod(orders, range);
   const delivery = period.filter((o) => o.type === 'delivery');
 
@@ -169,7 +169,9 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
   const zoneKm = new Map();
   const runsDetail = [];
   for (const [sat, runOrders] of runs) {
-    const plan = planRouteByArea(runOrders, geo, start, now, { homeSide });
+    // Nit mang sang từ PR 4 (Claude): phải truyền webOrdering để đơn web cũ
+    // chưa có deliverBy được tính khung giờ theo Cài đặt như RoutePlanner.
+    const plan = planRouteByArea(runOrders, geo, start, now, { homeSide, webOrdering });
     const runStops = plan.slots.reduce((n, s) => n + s.stops.length, 0);
     stops += runStops;
     crowKm += plan.totalKm;

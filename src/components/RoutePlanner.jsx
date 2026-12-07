@@ -298,7 +298,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
               )}
               <button
                 onClick={() => onSetStatus(order.id, 'delivering')}
-                className="flex items-center gap-1 rounded-lg bg-blue-500 px-3 py-1.5 text-sm font-semibold text-white active:bg-blue-600"
+                className="order-last flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-blue-500 px-3 py-1.5 text-sm font-semibold text-white active:bg-blue-600"
               >
                 <Navigation size={14} /> Giao lại
               </button>
@@ -596,7 +596,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                           href={mapsUrl(order.customer.address, settings.mapsApp)}
                           target="_blank"
                           rel="noreferrer"
-                          className="block text-sm text-blue-700 underline decoration-blue-200 underline-offset-2"
+                          className="flex min-h-11 items-center text-sm text-blue-700 underline decoration-blue-200 underline-offset-2"
                         >
                           {order.customer.address}
                         </a>
@@ -620,7 +620,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                     {order.customer.phone && (
                       <a
                         href={`tel:${order.customer.phone}`}
-                        className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-600"
+                        className="flex min-h-11 items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-600"
                       >
                         <Phone size={14} /> Gọi
                       </a>
@@ -633,7 +633,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                           href={directionsUrl(legOrigin.get(order.id) ?? null, [g], 'apple')}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 active:bg-blue-100"
+                          className="flex min-h-11 items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 active:bg-blue-100"
                         >
                           <Navigation size={14} /> Chỉ đường (Apple Maps)
                         </a>
@@ -641,7 +641,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                           href={directionsUrl(legOrigin.get(order.id) ?? null, [g], 'google')}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-sm font-semibold text-slate-500 underline-offset-2 active:underline"
+                          className="flex min-h-11 items-center text-sm font-semibold text-slate-500 underline-offset-2 active:underline"
                         >
                           Google Maps
                         </a>
@@ -649,7 +649,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                     )}
                     <button
                       onClick={() => onSetStatus(order.id, 'shipped')}
-                      className="flex items-center gap-1 rounded-lg bg-blue-500 px-3 py-1.5 text-sm font-semibold text-white active:bg-blue-600"
+                      className="order-last flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-blue-500 px-3 py-1.5 text-sm font-semibold text-white active:bg-blue-600"
                     >
                       <Check size={14} /> Đã giao xong
                     </button>
