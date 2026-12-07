@@ -1353,11 +1353,15 @@ export default function OrdersPage({
 
       {/* Trang Đơn ship (routeAllowed) không hiện nút nổi này: shipper không tạo đơn
           ở đây, và nút từng che nút "Mở lộ trình trên Apple Maps" ở 390px (issue #79).
-          Tạo đơn vẫn có ở Đơn hàng và Chờ nấu. */}
+          Tạo đơn vẫn có ở Đơn hàng và Chờ nấu.
+          Ở lg (split view): nút nằm đè góc dưới-phải đúng chỗ hàng nút dính của
+          thẻ chi tiết (Claude đo PR #119 vòng 3: che nửa chữ "Hoàn thành") nên
+          dời sang trái, canh theo cột danh sách (lg:left-[20rem], qua khỏi
+          sidebar 18rem). Điện thoại giữ góc phải như cũ. */}
       {!routeAllowed && (
         <button
           onClick={() => setCreating(true)}
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-5 lg:bottom-6 z-20 flex items-center gap-2 rounded-full bg-blue-500 px-6 py-4 text-base font-semibold text-white shadow-lg shadow-black/40 active:bg-blue-600"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-5 lg:bottom-6 lg:left-[20rem] lg:right-auto z-20 flex items-center gap-2 rounded-full bg-blue-500 px-6 py-4 text-base font-semibold text-white shadow-lg shadow-black/40 active:bg-blue-600"
         >
           <Plus size={20} /> Tạo đơn
         </button>

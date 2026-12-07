@@ -97,6 +97,7 @@ check('C1: đầu thẻ + hàng nút dính trong thẻ', ordersSrc.includes('dat
 check('P2: sticky chỉ bật qua prop stickyChrome và chỉ khung chi tiết mới truyền', ordersSrc.includes('stickyChrome = false') && ordersSrc.includes('stickyChrome\n') && (ordersSrc.match(/data-card-actions/g) ?? []).length >= 3);
 check('P2b: sticky của Chờ xử lý nằm trên WRAPPER (không phải hàng nút trong — wrapper cao bằng hàng nút thì sticky không thoát được)', ordersSrc.includes("sticky -bottom-4 z-10 -mx-4 -mb-4 mt-2 space-y-2 bg-card"));
 check('P2b: sticky của Giao không được nằm trên WRAPPER', ordersSrc.includes("sticky -bottom-4 z-10 -mx-4 -mb-4 mt-3 space-y-2 bg-card"));
+check('P2c: nút nổi Tạo đơn ở lg dời sang cột danh sách (khỏi đè hàng nút dính của thẻ chi tiết)', ordersSrc.includes('lg:left-[20rem] lg:right-auto'));
 const sidebarSrc = read('src/components/Sidebar.jsx');
 check('C2: Sidebar cuộn cả khối + mục gọn py-2.5 + 2 banner nối thành 1 khối', sidebarSrc.includes('flex-col overflow-y-auto') && sidebarSrc.includes('px-4 py-2.5') && sidebarSrc.includes('rounded-b-xl'));
 const routeSrc = read('src/components/RoutePlanner.jsx');
