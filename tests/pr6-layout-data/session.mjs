@@ -111,5 +111,12 @@ check('C6: chú thích donut bỏ truncate (cho xuống dòng)', !homeSrc.includ
 check('D-k: handover đã sửa summarize theo saleDate + RoutePlanner PR #59 + routeMode PR #117', (() => { const h = read('docs/james-handover.md'); return h.includes('saleDate') && h.includes('PR #59 bỏ hẳn') && h.includes("settings.routeMode"); })());
 check('E4: report-tabs ghim đồng hồ (PinnedDate)', read('tests/report-tabs/session.mjs').includes('PinnedDate'));
 
+// --- C7: tên mục thống nhất (Paul chốt 07/12 — làm sau loạt, PR riêng) ------
+const navSrc = read('src/components/navigation.js');
+const bottomSrc = read('src/components/BottomNav.jsx');
+check('C7: navigation.js dùng tên thống nhất (Tổng quan / Khách trên web / Món ăn / Quản lý kho)', navSrc.includes("label: 'Tổng quan'") && navSrc.includes("label: 'Khách trên web'") && navSrc.includes("label: 'Món ăn'") && navSrc.includes("label: 'Quản lý kho'"));
+check('C7: không còn tên cũ lẫn tiếng Anh trong navigation.js', !navSrc.includes('Màn hình chính') && !navSrc.includes('Customer Active') && !navSrc.includes('Inventory Management') && !navSrc.includes('Quản lý món ăn'));
+check('C7: BottomNav khớp navigation.js ở home + menu', bottomSrc.includes("label: 'Tổng quan'") && bottomSrc.includes("label: 'Món ăn'"));
+
 console.log(`\nPR6: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

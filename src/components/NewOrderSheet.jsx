@@ -486,7 +486,7 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
             <ul className="divide-y divide-slate-100">
               {choices.length === 0 && (
                 <li className="py-4 text-center text-sm text-slate-400">
-                  Chưa có món nào. Thêm món ở tab "Quản lý món ăn".
+                  Chưa có món nào. Thêm món ở tab "Món ăn".
                 </li>
               )}
               {choices.map((m) => {
