@@ -190,6 +190,41 @@ export function dailyCollection(allOrders, now = new Date()) {
   };
 }
 
+// Tiền đã thu theo TUẦN (thứ Hai → Chủ nhật) trong `weeks` tuần gần nhất, kể cả
+// tuần này — tính theo LÚC BẤM "Đã thanh toán" (paidAt), cùng cách tính với Chốt
+// ca nên cộng các ngày Chốt ca trong tuần ra đúng số này. Chia theo cách trả để
+// đối chiếu két tiền mặt và tài khoản ngân hàng. Mới nhất đứng đầu.
+export function weeklyCollection(allOrders, weeks = 4, now = new Date()) {
+  const thisWeek = startOfWeek(now);
+  const list = [];
+  for (let i = 0; i < weeks; i += 1) {
+    const start = new Date(thisWeek);
+    start.setDate(start.getDate() - 7 * i);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    list.push({ start, end, total: 0, count: 0, cash: 0, transfer: 0, payid: 0, unknown: 0 });
+  }
+  const methodKey = (m) => (m === 'cash' || m === 'transfer' || m === 'payid' ? m : 'unknown');
+  for (const o of allOrders ?? []) {
+    if (!o || !o.paid || o.status === 'cancelled' || !o.paidAt) continue;
+    const at = new Date(o.paidAt);
+    const week = list.find((w) => at >= w.start && at < w.end);
+    if (!week) continue;
+    const money = orderTotal(o);
+    week.total += money;
+    week.count += 1;
+    week[methodKey(o.paymentMethod ?? null)] += money;
+  }
+  const sum = list.reduce(
+    (acc, w) => {
+      for (const k of ['total', 'count', 'cash', 'transfer', 'payid', 'unknown']) acc[k] += w[k];
+      return acc;
+    },
+    { total: 0, count: 0, cash: 0, transfer: 0, payid: 0, unknown: 0 },
+  );
+  return { weeks: list, sum };
+}
+
 // $1,200.50: dấu phẩy ngăn hàng nghìn, luôn 2 số lẻ
 const MONEY = new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const formatMoney = (n) => `$${MONEY.format(Number(n) || 0)}`;
