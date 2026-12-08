@@ -37,7 +37,8 @@
     "test:signal": "node tests/signal-routing/run.mjs",
     "test:pr2": "node tests/pr2-cooking/run.mjs",
     "test:pr3": "node tests/pr3-payment/run.mjs",
-    "test:pr6": "node tests/pr6-layout-data/run.mjs"
+    "test:pr6": "node tests/pr6-layout-data/run.mjs",
+    "test:shiftclose": "node tests/shift-close/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
