@@ -153,24 +153,39 @@ export function summarize(allOrders, now = new Date(), menu = []) {
 }
 
 // Chốt ca: tiền đã thu hôm nay theo từng cách thanh toán (theo lúc bấm "Đã thanh toán"),
+// tách thêm current (đơn bán tuần này) / debt (thu nợ đơn tuần trước) — issue #121,
 // và tiền còn phải thu của các đơn giao / tạo hôm nay.
 export function dailyCollection(allOrders, now = new Date()) {
   const sameDay = (iso) => iso && new Date(iso).toDateString() === now.toDateString();
   const orders = allOrders.filter((o) => o.status !== 'cancelled');
   const paid = orders.filter((o) => o.paid && sameDay(o.paidAt));
-  const byMethod = (method) => {
-    const list = paid.filter((o) => (o.paymentMethod ?? null) === method);
-    return { total: list.reduce((sum, o) => sum + orderTotal(o), 0), count: list.length };
+  const sumOf = (list) => list.reduce((sum, o) => sum + orderTotal(o), 0);
+  const byMethod = (list, method) => {
+    const picked = list.filter((o) => (o.paymentMethod ?? null) === method);
+    return { total: sumOf(picked), count: picked.length };
   };
+  const group = (list) => ({
+    total: sumOf(list),
+    count: list.length,
+    cash: byMethod(list, 'cash'),
+    transfer: byMethod(list, 'transfer'),
+    payid: byMethod(list, 'payid'),
+    unknown: byMethod(list, null),
+  });
+  // Issue #121: tiền thu hôm nay chia theo TUẦN BÁN của đơn (saleDate), không
+  // theo lúc trả. Đơn bán trước tuần này mà hôm nay mới trả = "thu nợ tuần
+  // trước" (debt); còn lại (tuần này, hoặc trả trước cho tuần sau) = current.
+  // Tổng ngày và các trường theo cách trả vẫn gộp cả hai — khớp két tiền.
+  const weekStart = startOfWeek(now);
+  const debtList = paid.filter((o) => saleDate(o) < weekStart);
+  const currentList = paid.filter((o) => !(saleDate(o) < weekStart));
   // Còn phải thu của hôm nay qua hàm "chưa thu" dùng chung, kỳ 'today'
   // (deliverAt ?? createdAt là hôm nay — đúng kỳ Chốt ca như cũ).
   const unpaid = unpaidSummary(orders, 'today', now);
   return {
-    cash: byMethod('cash'),
-    transfer: byMethod('transfer'),
-    payid: byMethod('payid'),
-    unknown: byMethod(null),
-    total: paid.reduce((sum, o) => sum + orderTotal(o), 0),
+    ...group(paid),
+    current: group(currentList),
+    debt: group(debtList),
     unpaid: { total: unpaid.total, count: unpaid.count },
   };
 }

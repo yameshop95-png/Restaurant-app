@@ -67,6 +67,14 @@ function BackupReminder({ lastBackupAt, onBackupNow }) {
   );
 }
 
+// Hai khối của Chốt ca (issue #121): [khoá trong dailyCollection, tiêu đề, tô nhạt]
+const SHIFT_GROUPS = [
+  ['current', 'Tiền bán tuần này', false],
+  ['debt', 'Thu nợ tuần trước', true],
+];
+// Độ đậm lát "thu nợ tuần trước" trên vòng tròn (cùng màu cách trả, nhạt hơn)
+const DEBT_OPACITY = 0.45;
+
 const SHIFT_ROWS = [
   ['cash', 'Tiền mặt', 'shipper / thu ngân đang giữ'],
   ['transfer', 'Chuyển khoản', 'đối chiếu tài khoản ngân hàng'],
@@ -93,41 +101,57 @@ function ShiftClose({ orders, now, shopName }) {
   // Chốt ca quét toàn bộ đơn: chỉ tính lại khi đơn hoặc mốc giờ đổi, render khác thì dùng lại
   const day = useMemo(() => dailyCollection(orders, now), [orders, now]);
   const [msg, setMsg] = useState(null);
-  const rows = SHIFT_ROWS.filter(([key]) => key !== 'unknown' || day.unknown.count);
-
-  // Các lát của vòng tròn: đã thu theo từng cách trả + phần còn phải thu.
-  // Mẫu số = đã thu + còn phải thu nên ngày chưa thu đồng nào (đã thu $0)
-  // vòng tròn vẫn hiện trọn phần còn phải thu thay vì trống rỗng.
-  const entries = [
-    ...rows.map(([key, label, hint]) => ({
-      key,
+  // Issue #121: tiền thu hôm nay chia 2 khối theo TUẦN BÁN của đơn — "Tiền bán
+  // tuần này" và "Thu nợ tuần trước". Vòng tròn vẫn là tổng ngày (khớp két),
+  // lát thu nợ cùng màu cách trả nhưng tô nhạt. Khối 0 đơn thì ẩn; trong khối
+  // chỉ hiện cách trả có tiền.
+  const groups = SHIFT_GROUPS.map(([key, title, faded]) => ({
+    key,
+    title,
+    faded,
+    total: day[key].total,
+    count: day[key].count,
+    rows: SHIFT_ROWS.filter(([m]) => day[key][m].count > 0).map(([m, label, hint]) => ({
+      key: `${key}-${m}`,
       label,
       hint,
-      color: SHIFT_COLORS[key],
-      total: day[key].total,
-      count: day[key].count,
+      color: SHIFT_COLORS[m],
+      faded,
+      total: day[key][m].total,
+      count: day[key][m].count,
     })),
-    {
-      key: 'unpaid',
-      label: 'Còn phải thu',
-      hint: null,
-      color: SHIFT_COLORS.unpaid,
-      total: day.unpaid.total,
-      count: day.unpaid.count,
-    },
-  ];
+  })).filter((g) => g.count > 0);
+
+  // Các lát của vòng tròn: đã thu theo từng khối + cách trả, rồi phần còn phải thu.
+  // Mẫu số = đã thu + còn phải thu nên ngày chưa thu đồng nào (đã thu $0)
+  // vòng tròn vẫn hiện trọn phần còn phải thu thay vì trống rỗng.
+  const unpaidEntry = {
+    key: 'unpaid',
+    label: 'Còn phải thu',
+    hint: null,
+    color: SHIFT_COLORS.unpaid,
+    faded: false,
+    total: day.unpaid.total,
+    count: day.unpaid.count,
+  };
+  const entries = [...groups.flatMap((g) => g.rows), unpaidEntry];
   const segs = donutSegments(
     entries.map((e) => e.total),
     DONUT_CIRC,
   );
+  const segOf = new Map(entries.map((e, i) => [e.key, segs[i]]));
+  const groupPercent = (g) => g.rows.reduce((sum, r) => sum + segOf.get(r.key).percent, 0);
   const totalText = formatMoney(day.total);
   const totalSize = totalText.length <= 8 ? 'text-[21px]' : totalText.length <= 10 ? 'text-lg' : 'text-[15px]';
 
   const share = async () => {
     const lines = [
       `${shopName ? `[${shopName}] ` : ''}Chốt ca ${formatDate(now)}`,
-      ...rows.map(([key, label]) => `${label}: ${formatMoney(day[key].total)} (${day[key].count} đơn)`),
       `Tổng đã thu: ${formatMoney(day.total)}`,
+      ...groups.flatMap((g) => [
+        `${g.title}: ${formatMoney(g.total)} (${g.count} đơn)`,
+        ...g.rows.map((r) => `  - ${r.label}: ${formatMoney(r.total)} (${r.count} đơn)`),
+      ]),
       day.unpaid.count > 0 && `Còn phải thu: ${formatMoney(day.unpaid.total)} (${day.unpaid.count} đơn)`,
     ];
     try {
@@ -146,9 +170,15 @@ function ShiftClose({ orders, now, shopName }) {
             viewBox="0 0 144 144"
             className="h-40 w-40 shrink-0"
             role="img"
-            aria-label={`Đã thu ${totalText} hôm nay: ${entries
-              .map((e, i) => `${e.label} ${formatMoney(e.total)}, ${e.count} đơn, ${segs[i].percent}%`)
-              .join('; ')}`}
+            aria-label={`Đã thu ${totalText} hôm nay: ${[
+              ...groups.map(
+                (g) =>
+                  `${g.title} ${formatMoney(g.total)}, ${g.count} đơn (${g.rows
+                    .map((r) => `${r.label} ${formatMoney(r.total)}, ${r.count} đơn, ${segOf.get(r.key).percent}%`)
+                    .join('; ')})`,
+              ),
+              `${unpaidEntry.label} ${formatMoney(unpaidEntry.total)}, ${unpaidEntry.count} đơn`,
+            ].join('; ')}`}
           >
             <circle cx="72" cy="72" r={DONUT_R} fill="none" stroke="#e2e8f0" strokeWidth="16" />
             {entries.map((e, i) => {
@@ -157,7 +187,16 @@ function ShiftClose({ orders, now, shopName }) {
               // Lát chiếm trọn vòng: vẽ vòng tròn đầy, không chừa khe dasharray
               if (s.fraction >= 0.999) {
                 return (
-                  <circle key={e.key} cx="72" cy="72" r={DONUT_R} fill="none" stroke={e.color} strokeWidth="16" />
+                  <circle
+                    key={e.key}
+                    cx="72"
+                    cy="72"
+                    r={DONUT_R}
+                    fill="none"
+                    stroke={e.color}
+                    strokeOpacity={e.faded ? DEBT_OPACITY : undefined}
+                    strokeWidth="16"
+                  />
                 );
               }
               return (
@@ -168,6 +207,7 @@ function ShiftClose({ orders, now, shopName }) {
                   r={DONUT_R}
                   fill="none"
                   stroke={e.color}
+                  strokeOpacity={e.faded ? DEBT_OPACITY : undefined}
                   strokeWidth="16"
                   strokeDasharray={`${Math.max(0, s.length - 2).toFixed(1)} ${(DONUT_CIRC - s.length + 2).toFixed(1)}`}
                   strokeDashoffset={(-s.offset).toFixed(1)}
@@ -182,24 +222,42 @@ function ShiftClose({ orders, now, shopName }) {
               đã thu hôm nay
             </text>
           </svg>
-          <ul className="w-full min-w-0 flex-1 space-y-2">
-            {entries.map((e, i) => (
-              <li key={e.key} title={e.hint ?? undefined} className="flex items-center gap-2 text-sm">
-                <i className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: e.color }} />
-                <span
-                  className={`min-w-0 flex-1 ${e.key === 'unpaid' ? 'font-medium text-red-600' : 'text-slate-600'}`}
-                >
-                  {e.label}
-                </span>
-                <span className={`shrink-0 font-bold tabular-nums ${e.key === 'unpaid' ? 'text-red-600' : 'text-slate-900'}`}>
-                  {formatMoney(e.total)}
-                </span>
-                <span className="w-24 shrink-0 text-right tabular-nums text-slate-500">
-                  {e.count} đơn · {segs[i].percent}%
-                </span>
-              </li>
+          <div className="w-full min-w-0 flex-1 space-y-3">
+            {groups.map((g) => (
+              <div key={g.key} data-shift-group={g.key}>
+                <p className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 font-semibold text-slate-800">{g.title}</span>
+                  <span className="shrink-0 font-bold tabular-nums text-slate-900">{formatMoney(g.total)}</span>
+                  <span className="w-24 shrink-0 text-right tabular-nums text-slate-500">
+                    {g.count} đơn · {groupPercent(g)}%
+                  </span>
+                </p>
+                <ul className="mt-1.5 space-y-1.5 pl-3">
+                  {g.rows.map((r) => (
+                    <li key={r.key} title={r.hint ?? undefined} className="flex items-center gap-2 text-sm">
+                      <i
+                        className="h-2.5 w-2.5 shrink-0 rounded-[4px]"
+                        style={{ background: r.color, opacity: r.faded ? DEBT_OPACITY : undefined }}
+                      />
+                      <span className="min-w-0 flex-1 text-slate-600">{r.label}</span>
+                      <span className="shrink-0 tabular-nums text-slate-700">{formatMoney(r.total)}</span>
+                      <span className="w-24 shrink-0 text-right tabular-nums text-slate-500">
+                        {r.count} đơn · {segOf.get(r.key).percent}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+            <p title={unpaidEntry.hint ?? undefined} className="flex items-center gap-2 text-sm">
+              <i className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: unpaidEntry.color }} />
+              <span className="min-w-0 flex-1 font-medium text-red-600">{unpaidEntry.label}</span>
+              <span className="shrink-0 font-bold tabular-nums text-red-600">{formatMoney(unpaidEntry.total)}</span>
+              <span className="w-24 shrink-0 text-right tabular-nums text-slate-500">
+                {unpaidEntry.count} đơn · {segOf.get('unpaid').percent}%
+              </span>
+            </p>
+          </div>
         </div>
         <div className="mt-4 flex justify-end">
           <button
