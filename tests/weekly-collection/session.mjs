@@ -1,4 +1,4 @@
-// Thẻ "Tiền đã thu 4 tuần gần nhất" (Paul 08/12): weeklyCollection gom tiền đã
+// Thẻ "Tiền đã thu 4 tuần gần nhất" (Paul 08/12, ở Báo cáo › Theo kỳ): weeklyCollection gom tiền đã
 // thu theo tuần (thứ Hai → Chủ nhật) theo paidAt, chia Tiền mặt / PayID /
 // Chuyển khoản. Cộng các ngày Chốt ca trong tuần phải ra đúng số tuần.
 process.env.TZ = 'Australia/Melbourne';
@@ -53,9 +53,11 @@ check('cộng 4 tuần theo cách trả', r.sum.cash === 170 && r.sum.payid === 
 }
 
 // Khoá chuỗi trên giao diện
+const card = readFileSync(path.resolve('src/components/WeeklyCollectionCard.jsx'), 'utf8');
+const report = readFileSync(path.resolve('src/pages/ReportPage.jsx'), 'utf8');
 const home = readFileSync(path.resolve('src/pages/HomePage.jsx'), 'utf8');
-check('HomePage có thẻ "Tiền đã thu … tuần gần nhất"', home.includes('Tiền đã thu ${WEEKS_SHOWN} tuần gần nhất') && home.includes('<WeeklyCollection orders={orders} now={now} />'));
-check('HomePage có nhãn Tiền mặt / PayID / Chuyển khoản', ["['cash', 'Tiền mặt']", "['payid', 'PayID']", "['transfer', 'Chuyển khoản']"].every((t) => home.includes(t)));
+check('thẻ "Tiền đã thu … tuần gần nhất" nằm ở Báo cáo, không còn ở Màn hình chính', card.includes('Tiền đã thu {WEEKS_SHOWN} tuần gần nhất') && report.includes('<WeeklyCollectionCard orders={orders} />') && !home.includes('WeeklyCollection'));
+check('thẻ có nhãn Tiền mặt / PayID / Chuyển khoản', ["['cash', 'Tiền mặt']", "['payid', 'PayID']", "['transfer', 'Chuyển khoản']"].every((t) => card.includes(t)));
 
 console.log(`\n${pass} đạt, ${fail} lỗi`);
 if (fail) process.exit(1);

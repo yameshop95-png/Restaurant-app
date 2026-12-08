@@ -24,6 +24,7 @@ import LanguageCard from '../components/LanguageCard';
 import PairsCard from '../components/PairsCard';
 import WeekRhythmCard, { WeekRhythmBars } from '../components/WeekRhythmCard';
 import WeeklyPerformanceCard from '../components/WeeklyPerformanceCard';
+import WeeklyCollectionCard from '../components/WeeklyCollectionCard';
 import { buildReport, PERIODS, reportForAI, shiftPeriod } from '../lib/report';
 import { periodInsights, weekOfMonthRhythm } from '../lib/reportInsights';
 import CountUp, { formatCount } from '../components/CountUp';
@@ -701,6 +702,10 @@ export default function ReportPage({ orders, menu, settings, onUpdateSettings, o
           Dự báo tính đơn giản từ dữ liệu trong app; càng nhiều tuần/tháng dữ liệu thì càng sát.
         </p>
       </Card>
+
+      {/* Tiền đã thu 4 tuần gần nhất theo cách trả (Paul 08/12, chuyển từ Màn hình chính).
+          Luôn là 4 tuần tính tới hôm nay, không theo kỳ đang chọn. */}
+      <WeeklyCollectionCard orders={orders} />
 
       {/* Giao hàng · Công nợ · Xử lý đơn web (PR #83) */}
       <DeliveryOpsCard orders={orders} range={report.range} settings={settings} />
