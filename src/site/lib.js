@@ -79,6 +79,41 @@ export function dishList(menu) {
 // Chỉ dùng cho hiển thị trang Thực đơn trên website (Paul, 30/11/2026).
 export const availableFirst = (items) => [...items].sort((a, b) => (b.available ? 1 : 0) - (a.available ? 1 : 0));
 
+// Thứ tự hiển thị trang Thực đơn (Paul, 08/12/2026): bỏ chia nhóm — một danh
+// sách duy nhất. Món còn hàng lên trước; trong mỗi nhóm còn/hết, xếp theo
+// lượng bán chạy nhất (tổng số lượng đã bán thật trong app, chốt 08/12/2026).
+// Bánh Ướt đứng ngay sau Bánh cuốn (cùng họ vỏ bánh, theo yêu cầu của Paul).
+// Món chưa có trong danh sách (món mới) giữ thứ tự thực đơn, đứng sau các món
+// đã xếp hạng trong cùng nhóm còn/hết. Chỉ dùng cho trang Thực đơn.
+export const MENU_DISPLAY_ORDER = [
+  'banh-cuon',
+  'banh-uot',
+  'gio-lua',
+  'cha-bi',
+  'banh-gio',
+  'moc-gio-song',
+  'gio-thu',
+  'bo-vien',
+  'cha-chien',
+  'lap-xuong',
+  'tau-hu-singapore',
+  'banh-tet',
+  'banh-chung',
+  'banh-day',
+  'cha-bo',
+  'banh-tet-chuoi',
+  'banh-chung-nho',
+  'banh-tet-nho',
+  'xoi-khuc',
+];
+export const menuDisplayOrder = (items) => {
+  const rank = new Map(MENU_DISPLAY_ORDER.map((slug, i) => [slug, i]));
+  return items
+    .map((d, i) => ({ d, i, r: rank.get(d.slug) ?? MENU_DISPLAY_ORDER.length + i }))
+    .sort((a, b) => (b.d.available ? 1 : 0) - (a.d.available ? 1 : 0) || a.r - b.r || a.i - b.i)
+    .map(({ d }) => d);
+};
+
 // Slug các trang món: khi có thực đơn thì chỉ món đang bán (kể cả bánh chưng khi đã có dòng).
 export function pageSlugs(menu) {
   const slugs = menu ? dishList(menu).map((d) => d.slug) : DISHES.filter((d) => d.id).map((d) => d.slug);

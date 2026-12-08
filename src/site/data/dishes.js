@@ -41,6 +41,24 @@ export const DISHES = [
     },
   },
   {
+    id: '56bb3a34-33e7-430f-9c81-5382488a6aa1',
+    slug: 'banh-uot',
+    category: 'rolls',
+    photo: null,
+    en: {
+      name: 'Bánh ướt – plain steamed rice rolls',
+      short: 'Plain steamed rice rolls with no filling, served with nước mắm (dipping fish sauce).',
+      description:
+        'Bánh ướt is the plain version of bánh cuốn: the same thin rice batter steamed over cloth and rolled up, but with no pork filling. Soft and delicate, it is eaten with nước chấm (a light fish sauce dressing). Comes with nước mắm dipping sauce.',
+    },
+    vi: {
+      name: 'Bánh Ướt',
+      short: 'Vỏ bánh tráng mỏng từ bột gạo, không nhân thịt, ăn kèm nước mắm pha.',
+      description:
+        'Bánh ướt là vỏ bánh cuốn trắng không nhân: bột gạo tráng mỏng trên lớp khăn căng trên nồi hấp rồi cuốn lại, không có nhân thịt. Bánh mềm, ăn kèm nước mắm pha.',
+    },
+  },
+  {
     id: '81b39c8b-ba8b-4b3a-a7f6-fc6b3ebe5caa',
     slug: 'gio-lua',
     category: 'gio-cha',
