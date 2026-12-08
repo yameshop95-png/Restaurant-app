@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Archive, ChevronRight, Loader2, Send } from 'lucide-react';
 import { NAV_ITEMS } from '../components/navigation';
 import ForecastCard from '../components/ForecastCard';
+import WeeklyCollectionCard from '../components/WeeklyCollectionCard';
 import CountUp, { formatCount } from '../components/CountUp';
 import { BACKUP_REMINDER_DAYS, daysSinceBackup } from '../lib/backup';
 import { dueInfo, upcomingOrders } from '../lib/due';
@@ -487,6 +488,9 @@ export default function HomePage({ orders, now, settings, isOwner, isManager, on
       {/* Chốt ca hôm nay đứng đầu cột (trên cả thẻ Tiền tuần này) — việc cuối ngày cần thấy trước tiên.
           Chỉ quản lý/chủ quán thấy, đúng điều kiện cũ của thẻ. */}
       {seeWeekMoney && <ShiftClose orders={orders} now={now} shopName={settings.shopName} />}
+      {/* Quản lý không mở được Báo cáo (chỉ chủ quán) nên xem thẻ tiền đã thu 4 tuần
+          ở đây; chủ quán xem ở Báo cáo › Theo kỳ (Paul 08/12). */}
+      {isManager && !isOwner && <WeeklyCollectionCard orders={orders} now={now} />}
 
       <div>
         <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Tổng tuần này</h2>
