@@ -56,7 +56,8 @@ check('cộng 4 tuần theo cách trả', r.sum.cash === 170 && r.sum.payid === 
 const card = readFileSync(path.resolve('src/components/WeeklyCollectionCard.jsx'), 'utf8');
 const report = readFileSync(path.resolve('src/pages/ReportPage.jsx'), 'utf8');
 const home = readFileSync(path.resolve('src/pages/HomePage.jsx'), 'utf8');
-check('thẻ "Tiền đã thu … tuần gần nhất" nằm ở Báo cáo, không còn ở Màn hình chính', card.includes('Tiền đã thu {WEEKS_SHOWN} tuần gần nhất') && report.includes('<WeeklyCollectionCard orders={orders} />') && !home.includes('WeeklyCollection'));
+check('thẻ "Tiền đã thu … tuần gần nhất" nằm ở Báo cáo', card.includes('Tiền đã thu {WEEKS_SHOWN} tuần gần nhất') && report.includes('<WeeklyCollectionCard orders={orders} />'));
+check('Màn hình chính chỉ hiện thẻ cho quản lý (không phải chủ quán)', home.includes('{isManager && !isOwner && <WeeklyCollectionCard orders={orders} now={now} />}'));
 check('thẻ có nhãn Tiền mặt / PayID / Chuyển khoản', ["['cash', 'Tiền mặt']", "['payid', 'PayID']", "['transfer', 'Chuyển khoản']"].every((t) => card.includes(t)));
 
 console.log(`\n${pass} đạt, ${fail} lỗi`);
