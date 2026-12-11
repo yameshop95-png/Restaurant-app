@@ -2,7 +2,7 @@
 
 > File này do **James** (trợ lý của Paul trên Muse) duy trì trong repo để **Claude** nắm được
 > những gì James đã làm, quyết định nào đã chốt, và việc gì còn mở — tránh làm trùng hoặc mâu thuẫn nhau.
-> Cập nhật lần cuối: 8/12/2026 (sau PR #123 — thực đơn website một danh sách)
+> Cập nhật lần cuối: 11/12/2026 (sau PR #127 — ảnh Lạp Xưởng mới)
 > Quy ước chung: kiểm tra main mới nhất trước khi làm (hai bên làm song song);
 > thay đổi của James đi qua PR nháp (build + test đạt), **báo Paul trước; Paul OK mới merge** — Paul đã
 > chốt lại quy ước này tối 21/11 (câu "tự merge luôn" cùng tối đã được anh rút lại, đừng dùng).
@@ -70,6 +70,7 @@
 | #124 | **Thẻ "Tiền đã thu 4 tuần gần nhất"** (Claude làm theo Paul 08/12): `weeklyCollection(orders, 4, now)` gom tiền đã thu theo tuần thứ Hai→CN theo `paidAt` (cùng cách Chốt ca, cộng các ngày Chốt ca = số tuần); thẻ dưới Chốt ca (chủ + quản lý): ô cộng 4 tuần Tiền mặt / PayID / Chuyển khoản / Tổng, rồi từng tuần có thanh màu. Test `test:weekly` | `3b09aa2` |
 | #125 | Chuyển thẻ "Tiền đã thu 4 tuần gần nhất" sang **Báo cáo › Theo kỳ** (Paul 08/12): `components/WeeklyCollectionCard.jsx`, đặt trước Giao hàng / Công nợ, luôn 4 tuần tới hôm nay (không theo kỳ chọn); bỏ khỏi Màn hình chính nên quản lý không còn thấy | `81bcb07` |
 | #126 | Quản lý xem thẻ "Tiền đã thu 4 tuần gần nhất" ở Màn hình chính dưới Chốt ca (`isManager && !isOwner`), vì Báo cáo chỉ chủ quán mở; chủ quán xem ở Báo cáo › Theo kỳ | `fd08ef2` |
+| #127 | **Ảnh Lạp Xưởng mới trên website** (Paul chọn bản Gemini 11/12): thay `public/site/photos/lap-xuong.webp` 520×520 → 1024×1024 (cắt vuông từ ảnh Gemini Paul gửi; đĩa lạp xưởng của quán trên bàn gỗ mộc, tỏi + tiêu) và `public/site/thumbs/lap-xuong.webp` 96×96 cùng nguồn. File nhị phân tải qua GitHub web (commits 69cbd83, 5d7662e trên nhánh feat-lap-xuong-photo) vì push-files không nhận file nhị phân. Không đổi code. Kiểm sau gộp: blob trên main khớp file nguồn; ảnh live trên wodovn.xyz khớp md5 | `c40e91e` |
 | #123 | **Thực đơn website: một danh sách duy nhất, xếp theo bán chạy** (Paul yêu cầu 08/12): Menu.jsx bỏ chia nhóm CATEGORIES (bỏ thanh chọn nhóm + tiêu đề từng mục); thứ tự do `menuDisplayOrder` + `MENU_DISPLAY_ORDER` trong site/lib.js — còn hàng lên trước, trong mỗi nhóm còn/hết theo tổng số lượng đã bán thật (gồm sổ giấy, chốt 08/12: Bánh cuốn 445,5 → Giò Lụa 371,5 → Chả Bì 218 → Bánh Giò 212 → Mọc Giò Sống 192 → Giò Thủ 100 → Bò Viên 99 → Chả Chiên 83 → Lạp Xưởng 72,5; Tàu Hũ 200 đứng đầu nhóm đang tắt bán); **Bánh Ướt (65,5) ghim ngay sau Bánh cuốn** + thêm nội dung riêng trong dishes.js (id khớp thực đơn app, photo: null — chưa có ảnh thật) nên có trang /order/menu/banh-uot. Chỉ trang Thực đơn đổi; seo.js hasMenuSection giữ nguyên. test:menusort 16/16; build PASS 29 trang; 31/31 suite PASS; bundle live khớp (order `order-BijHIv-X.js`, staff `main-DjNxcIBO.js`) | `9b97860` |
 
 ## 2. PR đã đóng KHÔNG merge
