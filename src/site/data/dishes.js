@@ -235,14 +235,14 @@ export const DISHES = [
       name: 'Lạp xưởng – sweet pork sausage',
       short: 'Sweet, savoury pork sausage – best pan-fried or grilled. Great with sticky rice or fried rice.',
       description:
-        "Lạp xưởng is a Vietnamese pork sausage, air-dried for 24 hours. It's already cooked, but tastes best pan-fried or grilled before eating.",
+        'Lạp xưởng is a dried sausage made from pork meat and fat marinated with sugar, salt, soy sauce and rice wine. It is deep red with translucent fat, firm in texture, richly sweet and savoury, and fragrant. It goes well with dishes such as fried rice and Xôi mặn (savoury sticky rice).',
       alt: 'Lạp xưởng sausages tied with string, with a small bowl of chilli sauce',
     },
     vi: {
       name: 'Lạp xưởng',
       short: 'Lạp xưởng ngọt thơm, ăn với xôi, cơm chiên.',
       description:
-        'Lạp xưởng heo phơi khô, vị ngọt mặn. Đã chín, nên chiên hoặc nướng lại trước khi ăn. Ăn với xôi, thái hạt lựu làm cơm chiên hoặc nấu cơm niêu.',
+        'Lạp xưởng là loại xúc xích khô làm từ thịt, mỡ heo ướp đường, muối, xì dầu và rượu. Món có màu đỏ sẫm, mỡ trong, săn chắc, vị mặn ngọt đậm đà và thơm nồng. Phù hợp với các món như cơm chiên, Xôi mặn.',
     },
   },
   {
