@@ -4,6 +4,7 @@
 // Chạy qua run.mjs (npm run test:ordergeo).
 import { BATCH_MAX, computeBatches } from '../../src/lib/batches.js';
 import { geoRecordFor, storedGeoOf } from '../../src/lib/orderGeo.js';
+import { coordsFromAddress, stripCoordsFromAddress, zoneFromAddressText } from '../../src/lib/geo.js';
 
 let passed = 0;
 let failed = 0;
@@ -107,6 +108,28 @@ const signature = (plan) =>
   const edited = orders.map((o) => (o.id === 's0' ? { ...o, customer: { ...o.customer, address: '1 New Road, Wodonga' } } : o));
   const planEdited = computeBatches(edited, mapFromOrders(edited));
   check('đơn sửa địa chỉ: vẫn vào đợt, không dùng toạ độ cũ', planEdited.byOrder.has('s0') && mapFromOrders(edited).get('s0') === null);
+}
+
+// ---------- Toạ độ dán sẵn kiểu Apple Maps (PR sửa đợt 12/12/2026) ----------
+{
+  const a133 = 'Unit 2 6 Charles St\nWodonga VIC 3690\nAustralia\n36.12636° S, 146.88284° E';
+  const a142 = 'Unit 1 491 George St\nAlbury NSW 2640\nAustralia\n36.07392° S, 146.91999° E';
+  const c1 = coordsFromAddress(a133);
+  check('coordsFromAddress: dòng Apple Maps S/E → lat âm, lng dương', c1 && c1.lat === -36.12636 && c1.lng === 146.88284);
+  const c2 = coordsFromAddress(a142);
+  check('coordsFromAddress: địa chỉ Albury', c2 && c2.lat === -36.07392 && c2.lng === 146.91999);
+  check('coordsFromAddress: địa chỉ thường không có toạ độ → null', coordsFromAddress('12 High Street, Wodonga VIC 3690') === null);
+  check('coordsFromAddress: "Unit 2, 6 Charles St" không bị nhận nhầm', coordsFromAddress('Unit 2, 6 Charles St, Wodonga VIC 3690') === null);
+  const c3 = coordsFromAddress('-36.12636, 146.88284');
+  check('coordsFromAddress: cặp số âm kiểu Google Maps', c3 && c3.lat === -36.12636 && c3.lng === 146.88284);
+  const c4 = coordsFromAddress('36.12636° N, 146.88284° W');
+  check('coordsFromAddress: bán cầu N/W lật dấu đúng', c4 && c4.lat === 36.12636 && c4.lng === -146.88284);
+  check('coordsFromAddress: toạ độ ngoài phạm vi → null', coordsFromAddress('136.12636° S, 146.88284° E') === null);
+  check('stripCoordsFromAddress: bỏ hẳn dòng toạ độ', stripCoordsFromAddress(a133) === 'Unit 2 6 Charles St\nWodonga VIC 3690\nAustralia');
+  check('stripCoordsFromAddress: địa chỉ thường giữ nguyên', stripCoordsFromAddress('9 Gordon St\nWodonga VIC 3690\nAustralia') === '9 Gordon St\nWodonga VIC 3690\nAustralia');
+  check('zoneFromAddressText: Wodonga VIC 3690 → "Wodonga 3690"', zoneFromAddressText(a133) === 'Wodonga 3690');
+  check('zoneFromAddressText: Albury NSW 2640 → "Albury 2640"', zoneFromAddressText(a142) === 'Albury 2640');
+  check('zoneFromAddressText: không có dòng suburb → null', zoneFromAddressText('Unit 2 6 Charles St') === null);
 }
 
 console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} trượt`);

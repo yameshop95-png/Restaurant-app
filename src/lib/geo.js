@@ -37,6 +37,65 @@ function zoneOf(a = {}) {
   return [area, a.postcode].filter(Boolean).join(' ') || null;
 }
 
+// --- Toạ độ dán sẵn trong địa chỉ (kiểu Apple Maps) ---
+// Copy địa chỉ từ Apple Maps thì cuối địa chỉ có dòng toạ độ, ví dụ
+// "36.12636° S, 146.88284° E". Gửi nguyên dòng này cho Nominatim thì nó
+// không tìm thấy gì (đơn #133/#134/#142 đợt 12/12/2026 mất toạ độ vì vậy),
+// nên: (1) có dòng toạ độ thì đọc thẳng — toạ độ khách ghim trên bản đồ
+// còn chính xác hơn tra theo tên đường; (2) khi vẫn phải tra Nominatim
+// thì bỏ dòng toạ độ khỏi câu tra.
+const COORD_PAIR_RE = /(-?\d{1,3}\.\d+)\s*°?\s*([NSEW])?\s*,\s*(-?\d{1,3}\.\d+)\s*°?\s*([NSEW])?/i;
+
+// Đọc cặp toạ độ trong văn bản địa chỉ. Trả { lat, lng } hoặc null.
+// Chỉ nhận khi có dấu °, chữ bán cầu (S/N/E/W) hoặc vĩ độ mang dấu âm —
+// tránh nhận nhầm các cặp số thập phân khác trong địa chỉ.
+export function coordsFromAddress(address) {
+  if (!address) return null;
+  const m = String(address).match(COORD_PAIR_RE);
+  if (!m) return null;
+  if (!m[0].includes('°') && !m[2] && !m[4] && !m[1].startsWith('-')) return null;
+  let lat = Number(m[1]);
+  let lng = Number(m[3]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const lh = (m[2] || '').toUpperCase();
+  const gh = (m[4] || '').toUpperCase();
+  if (lh === 'S') lat = -Math.abs(lat);
+  if (lh === 'N') lat = Math.abs(lat);
+  if (gh === 'W') lng = -Math.abs(lng);
+  if (gh === 'E') lng = Math.abs(lng);
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
+// Bỏ dòng toạ độ khỏi địa chỉ trước khi gửi đi tra (dòng chỉ chứa toạ độ
+// thì bỏ cả dòng; toạ độ nằm chung dòng với chữ thì chỉ xoá phần toạ độ).
+export function stripCoordsFromAddress(address) {
+  if (!address) return address;
+  return String(address)
+    .split('\n')
+    .map((line) => {
+      if (!coordsFromAddress(line)) return line;
+      const rest = line.replace(COORD_PAIR_RE, '').replace(/^[\s,;]+|[\s,;]+$/g, '');
+      return /[\p{L}\d]/u.test(rest) ? rest : null;
+    })
+    .filter((line) => line !== null)
+    .join('\n')
+    .trim();
+}
+
+const SUBURB_LINE_RE = /^(.+?)\s+(?:VIC|NSW|QLD|SA|WA|TAS|NT|ACT)\s+(\d{4})$/i;
+
+// Vùng (suburb + postcode) đọc từ chính dòng địa chỉ, cùng dạng với
+// zoneOf của Nominatim — VD "Wodonga VIC 3690" → "Wodonga 3690".
+export function zoneFromAddressText(address) {
+  if (!address) return null;
+  for (const line of String(address).split('\n')) {
+    const m = line.trim().match(SUBURB_LINE_RE);
+    if (m) return `${m[1].trim()} ${m[2]}`;
+  }
+  return null;
+}
+
 let lastRequestAt = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -44,11 +103,23 @@ export async function geocode(address) {
   const cached = cachedGeocode(address);
   if (cached) return cached.notFound ? null : cached;
 
+  // Toạ độ dán sẵn trong địa chỉ (Apple Maps): dùng thẳng, khỏi tra mạng,
+  // lưu cache như kết quả tra bình thường.
+  const pinned = coordsFromAddress(address);
+  if (pinned) {
+    const result = { ...pinned, zone: zoneFromAddressText(address) };
+    const cache = loadCache();
+    cache[cacheKey(address)] = result;
+    saveCache(cache);
+    return result;
+  }
+
   const wait = lastRequestAt + 1100 - Date.now();
   if (wait > 0) await sleep(wait);
   lastRequestAt = Date.now();
 
-  const url = `${NOMINATIM}?format=jsonv2&addressdetails=1&limit=1&countrycodes=${COUNTRY}&q=${encodeURIComponent(address)}`;
+  const query = stripCoordsFromAddress(address) || address;
+  const url = `${NOMINATIM}?format=jsonv2&addressdetails=1&limit=1&countrycodes=${COUNTRY}&q=${encodeURIComponent(query)}`;
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`Không tra được bản đồ (lỗi ${res.status}), thử lại sau`);
   const [hit] = await res.json();
