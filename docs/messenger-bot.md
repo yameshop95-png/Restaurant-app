@@ -23,7 +23,9 @@ Thực đơn bot gửi lấy thẳng từ app quán. Tuần nào bạn sửa mó
 | `src/bot/*` | Luồng trò chuyện, đọc tên món, giờ, tiếng Việt / tiếng Anh |
 | `sql/messenger_bot.sql` | Tạo bảng `bot_sessions` để bot nhớ khách đang đặt tới đâu |
 | `scripts/messenger-setup.mjs` | Cài nút "Bắt đầu", lời chào và menu cố định trên Messenger |
-| `tests/messenger-bot/run.mjs` | 37 bài thử: `npm run test:messengerbot` |
+| `sql/web_order_dedupe.sql` | Thêm khung giờ ship: mỗi khung 15 phút chỉ 1 đơn giao, hàm `delivery_slots` cho web và bot |
+| `src/lib/deliverySlots.js` | Quy tắc khung giờ ship dùng chung cho website, bot và app quán |
+| `tests/messenger-bot/run.mjs` | 45 bài thử: `npm run test:messengerbot` |
 
 ## Các bước bạn tự làm
 
@@ -65,6 +67,7 @@ Muốn tắt bot ngay lúc nào cũng được: thêm `BOT_ENABLED` = `0` rồi 
 ### Bước 5. Tạo bảng cho bot và đưa code lên
 
 1. Supabase → project của app quán → **SQL Editor**, dán nội dung file `sql/messenger_bot.sql`, bấm **Run**. Dòng cuối trả về `bot_sessions | true` là được.
+1. Cũng trong SQL Editor, dán **toàn bộ** file `sql/web_order_dedupe.sql` (đã thêm khung giờ ship), bấm **Run**. Dòng cuối phải ra ba chữ `t`. Chạy file này cùng lúc với lúc đưa code lên: web và bot bản mới cần hàm `delivery_slots` để biết giờ nào còn trống.
 2. Đưa code bot lên (merge nhánh bot), đợi Vercel deploy xong.
 
 ### Bước 6. Cài webhook trên Meta
@@ -118,3 +121,12 @@ Meta có lúc ghi là không cần duyệt nếu app chỉ trả lời tin nhắ
 | `BOT_PAUSE_HOURS` | Số giờ bot im lặng sau khi nhân viên trả lời tay (mặc định 12) |
 | `BOT_ENABLED` | `0` để tắt bot |
 | `BOT_AI` | `1` để nhờ Claude đọc tin đặt món viết lạ |
+
+## Khung giờ ship
+
+- Mỗi khung 15 phút chỉ nhận **1 đơn giao**. Khách trước chọn 7h thì khách sau chỉ thấy 7h15, 7h30… Đơn đến lấy không giới hạn.
+- Website và bot chỉ đưa giờ còn trống. Máy chủ kiểm tra lại lúc tạo đơn, nên hai khách bấm cùng lúc cũng không lấy trùng được; người chậm hơn được báo khung vừa bị lấy và chọn sẵn giờ trống gần nhất.
+- App quán: nhập tay vào khung đã có đơn thì hiện cảnh báo (đơn nào đang giữ khung, giờ trống gần nhất, nút "Dùng …"), **vẫn lưu được**.
+- Đơn đã huỷ và đơn "chưa hẹn giờ" không giữ khung.
+- Giờ "trễ" của đơn web giao bây giờ là cuối khung 15 phút (đơn 7h trễ sau 7h15), không phải cuối cả buổi giao.
+- Đổi số phút một khung hoặc số đơn mỗi khung: thêm `"deliverySlotMinutes": 15` / `"deliverySlotMax": 1` vào `webOrdering` trong bảng `shop_settings` (chưa có ô trong Cài đặt).

@@ -23,6 +23,8 @@ export function supabaseStore({ url, publishableKey, serviceKey, fetchImpl = fet
       return data;
     },
     placeOrder: (payload) => rpc('place_web_order', { payload }),
+    // Khung giờ ship đã đầy của một ngày (chỉ giờ, không có thông tin khách)
+    deliverySlots: (day) => rpc('delivery_slots', { p_day: day }),
 
     async load(psid) {
       const res = await fetchImpl(`${url}/rest/v1/bot_sessions?psid=eq.${encodeURIComponent(psid)}&select=state`, { headers: svc });

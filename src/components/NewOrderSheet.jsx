@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { BookOpen, History, MapPin, Minus, Phone, Plus, ShoppingBag, Truck, UserRound, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, BookOpen, History, MapPin, Minus, Phone, Plus, ShoppingBag, Truck, UserRound, X } from 'lucide-react';
 import { sameCustomer, searchCustomers } from '../hooks/useCustomers';
 import { ORDER_TYPES, statusLabel } from '../lib/orderStatus';
 import { isLegacyOrder } from '../lib/legacyOrder';
 import { findDuplicate } from '../lib/duplicates';
 import { DEFAULT_ZONES, matchZone } from '../lib/shippingZones';
 import { qtyStepForName } from '../lib/qtyStep';
+import { slotWarning } from '../lib/deliverySlots';
 import { formatMoney, itemsTotal, orderTotal } from '../lib/stats';
 
 const TITLE = { pickup: 'Tạo đơn đến lấy', delivery: 'Tạo đơn giao hàng' };
@@ -119,7 +120,7 @@ const inputClass = (error) =>
   }`;
 
 // Truyền `order` để sửa đơn đã tạo; không truyền là tạo đơn mới.
-export default function NewOrderSheet({ type, order, menu, customers = [], orders = [], zones = DEFAULT_ZONES, onSubmit, onClose }) {
+export default function NewOrderSheet({ type, order, menu, customers = [], orders = [], zones = DEFAULT_ZONES, webOrdering = null, onSubmit, onClose }) {
   // Sửa đơn: loại đơn lấy theo chính ĐƠN (không theo tab đang mở — tìm kiếm có thể
   // mở ra đơn khác loại) và cho phép đổi Giao hàng ↔ Đến lấy ngay trong form khi
   // đơn chưa đi giao (đang chờ xử lý / đã nấu xong).
@@ -204,6 +205,14 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
   };
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  // Khung giờ ship: mỗi khung 15 phút chỉ một đơn giao. Nhập tay vào khung đã có
+  // đơn thì CHỈ CẢNH BÁO và gợi ý khung trống gần nhất — vẫn lưu được (James chọn
+  // 14/12). Website và bot thì khách chỉ chọn được khung trống.
+  const slotWarn = useMemo(
+    () => (isDelivery && form.date && form.time ? slotWarning({ date: form.date, time: form.time, orders, webOrdering, excludeId: order?.id }) : null),
+    [isDelivery, form.date, form.time, orders, webOrdering, order?.id],
+  );
   const change = (id, delta) => setQty((q) => ({ ...q, [id]: Math.max(0, (q[id] ?? 0) + delta) }));
 
   const items = [
@@ -459,6 +468,31 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
               <input type="time" value={form.time} onChange={set('time')} className={inputClass(errors.time)} />
             </Field>
           </div>
+          {slotWarn && (
+            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <p className="font-semibold">
+                  Khung {slotWarn.from}–{slotWarn.to} đã có đơn giao{' '}
+                  {slotWarn.holders.map((o) => `#${o.number ?? '?'}${o.customer?.name ? ` (${o.customer.name})` : ''}`).join(', ')}.
+                </p>
+                <p className="mt-0.5">
+                  {slotWarn.next
+                    ? `Giờ trống gần nhất: ${slotWarn.next}. Vẫn lưu giờ này được nếu bạn muốn.`
+                    : 'Quanh giờ này không còn khung trống. Vẫn lưu được nếu bạn muốn.'}
+                </p>
+                {slotWarn.next && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, time: slotWarn.next }))}
+                    className="mt-2 rounded-full bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white active:bg-amber-700"
+                  >
+                    Dùng {slotWarn.next}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div>
             <p className="mb-1 text-sm font-semibold text-slate-700">

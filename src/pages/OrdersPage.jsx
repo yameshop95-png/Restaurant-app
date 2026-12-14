@@ -1374,6 +1374,7 @@ export default function OrdersPage({
           customers={customers}
           orders={orders}
           zones={zones}
+          webOrdering={settings.webOrdering ?? null}
           onSubmit={onAddOrder}
           onClose={() => setCreating(false)}
         />
@@ -1386,6 +1387,7 @@ export default function OrdersPage({
           customers={customers}
           orders={orders}
           zones={zones}
+          webOrdering={settings.webOrdering ?? null}
           onSubmit={(data) => onUpdateOrder(editing.id, data)}
           onClose={() => setEditing(null)}
         />

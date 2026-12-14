@@ -8,6 +8,7 @@ import { nextDelivery, parseWhen, webSettings, zonedToDate } from '../../src/bot
 import { norm } from '../../src/bot/parse.js';
 import { eventsOf, toMessage, verifySignature } from '../../src/bot/messenger.js';
 import { DISHES } from '../../src/site/data/dishes.js';
+import { fmtMins, fullSlots, nearestFree, slotsBetween, slotWarning } from '../../src/lib/deliverySlots.js';
 
 let passed = 0;
 let failed = 0;
@@ -86,12 +87,12 @@ await test('buổi giao: trước giờ chốt tối thứ 6 → thứ 7 tuần 
 });
 
 // Chạy một chuỗi tin như khách thật
-async function chat(steps, { now = WED, shop = SHOP, menu = MENU, placeOrder } = {}) {
+async function chat(steps, { now = WED, shop = SHOP, menu = MENU, placeOrder, deliverySlots } = {}) {
   let state = null;
   const log = [];
   const calls = [];
   for (const s of steps) {
-    const input = typeof s === 'string' ? (P[s] || s.startsWith('TIME:') ? { payload: P[s] ?? s } : { text: s }) : s;
+    const input = typeof s === 'string' ? (P[s] || s.startsWith('TIME:') || s.startsWith('SLOT:') ? { payload: P[s] ?? s } : { text: s }) : s;
     const r = await handle({
       state,
       input,
@@ -101,6 +102,7 @@ async function chat(steps, { now = WED, shop = SHOP, menu = MENU, placeOrder } =
       now,
       config: { siteUrl: 'https://www.wodovn.xyz/order' },
       deps: {
+        deliverySlots: async (day) => (deliverySlots ? deliverySlots(day) : { slotMinutes: 15, max: 1, full: [] }),
         placeOrder: async (payload) => {
           calls.push(payload);
           return placeOrder ? placeOrder(payload) : { number: 57, subtotal: 30, fee: payload.type === 'delivery' ? 2 : 0, total: payload.type === 'delivery' ? 32 : 30 };
@@ -113,6 +115,90 @@ async function chat(steps, { now = WED, shop = SHOP, menu = MENU, placeOrder } =
   return { state, log, calls, last: log.at(-1), all: log.flat().map((m) => m.text).join('\n---\n') };
 }
 const titles = (msgs) => msgs.flatMap((m) => (m.quick ?? []).map((q) => q.title ?? q.type));
+
+console.log('Khung giờ ship (mỗi khung 15 phút một đơn giao)');
+await test('chia khung trong giờ giao, khung cuối bắt đầu trước giờ kết thúc', () => {
+  assert.deepEqual(slotsBetween('07:00', '08:00', 15).map(fmtMins), ['07:00', '07:15', '07:30', '07:45']);
+  assert.deepEqual(slotsBetween('07:10', '08:00', 15).map(fmtMins), ['07:15', '07:30', '07:45']);
+});
+await test('đếm khung đầy: bỏ đơn huỷ, đơn đến lấy, đơn chưa hẹn giờ, đơn đang sửa', () => {
+  const at = (hm) => new Date(`2026-12-19T${hm}:00+11:00`).toISOString();
+  const orders = [
+    { id: 'a', type: 'delivery', status: 'pending', deliverAt: at('07:00') },
+    { id: 'b', type: 'delivery', status: 'cancelled', deliverAt: at('07:15') },
+    { id: 'c', type: 'pickup', status: 'pending', deliverAt: at('07:30') },
+    { id: 'd', type: 'delivery', status: 'pending', timeTbd: true, deliverAt: at('07:45') },
+    { id: 'e', type: 'delivery', status: 'done', deliverAt: at('08:07') },
+    { id: 'f', type: 'delivery', status: 'pending', deliverAt: at('08:20') },
+    { id: 'g', type: 'delivery', status: 'pending', deliverAt: new Date('2026-12-26T07:00:00+11:00').toISOString() },
+  ];
+  const s = { minutes: 15, max: 1 };
+  assert.deepEqual([...fullSlots(orders, '2026-12-19', s)].map(fmtMins).sort(), ['07:00', '08:00', '08:15']);
+  assert.deepEqual([...fullSlots(orders, '2026-12-19', s, { excludeId: 'a' })].map(fmtMins).sort(), ['08:00', '08:15']);
+  assert.deepEqual([...fullSlots(orders, '2026-12-19', { minutes: 15, max: 2 })], []);
+});
+await test('khung trống gần nhất: 7h đầy → 7h15 (cách đều thì lấy khung sau)', () => {
+  const all = slotsBetween('07:00', '08:00', 15);
+  assert.equal(fmtMins(nearestFree(420, all, new Set([420]))), '07:15');
+  assert.equal(fmtMins(nearestFree(435, all, new Set([435]))), '07:30');
+  assert.equal(nearestFree(420, all, new Set(all)), null);
+  assert.equal(fmtMins(nearestFree(465, all, new Set([465, 450]))), '07:15');
+});
+await test('app quán: nhập tay vào khung đã có đơn → chỉ cảnh báo, gợi ý khung trống gần nhất', () => {
+  const oldTz = process.env.TZ;
+  process.env.TZ = 'Australia/Melbourne'; // máy của quán
+  try {
+    const at = (hm) => new Date(`2026-12-19T${hm}:00+11:00`).toISOString();
+    const orders = [
+      { id: 'a', number: 57, customer: { name: 'Lan' }, type: 'delivery', status: 'pending', deliverAt: at('07:00') },
+      { id: 'b', number: 58, type: 'delivery', status: 'pending', deliverAt: at('07:15') },
+    ];
+    const web = { deliveryStart: '07:00', deliveryEnd: '09:00' };
+    const w = slotWarning({ date: '2026-12-19', time: '07:05', orders, webOrdering: web });
+    assert.equal(w.from, '07:00');
+    assert.equal(w.to, '07:15');
+    assert.deepEqual(w.holders.map((o) => o.number), [57]);
+    assert.equal(w.next, '07:30');
+    assert.equal(slotWarning({ date: '2026-12-19', time: '07:30', orders, webOrdering: web }), null);
+    assert.equal(slotWarning({ date: '2026-12-19', time: '07:00', orders, webOrdering: web, excludeId: 'a' }), null, 'sửa chính đơn đó thì không báo');
+  } finally {
+    if (oldTz === undefined) delete process.env.TZ;
+    else process.env.TZ = oldTz;
+  }
+});
+await test('bot chỉ đưa giờ còn trống; khách gõ giờ đã có người → gợi ý khung gần nhất', async () => {
+  const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '12 High St, Wodonga', '8h', '8h15'], {
+    deliverySlots: () => ({ slotMinutes: 15, max: 1, full: ['08:00'] }),
+  });
+  assert.equal(titles(c.log[3])[0], '8h15', 'không có nút 8h');
+  assert.ok(!titles(c.log[3]).includes('8h'));
+  assert.match(c.log[4][0].text, /Khung 8h có khách đặt rồi\. Giờ trống gần nhất là 8h15/);
+  assert.equal(c.state.stage, 'name');
+  assert.equal(c.state.deliverAt, '2026-12-18T21:15:00.000Z');
+});
+await test('khung vừa bị khách khác lấy lúc xác nhận → chọn lại giờ rồi gửi lại', async () => {
+  let n = 0;
+  const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '12 High St, Wodonga', 'SLOT:08:00', 'Lan', '0412000111', 'NOTE_NONE', 'CONFIRM', 'SLOT:08:15', 'CONFIRM'], {
+    deliverySlots: () => ({ slotMinutes: 15, max: 1, full: n ? ['08:00'] : [] }),
+    placeOrder: () => (n++ === 0 ? { error: 'slot_taken', next: '08:15' } : { number: 60, subtotal: 15, fee: 2, total: 17 }),
+  });
+  assert.match(c.log[8][0].text, /vừa có khách khác đặt trước\. Giờ trống gần nhất là 8h15/);
+  assert.ok(!titles(c.log[8]).includes('8h'));
+  assert.match(c.log[9][0].text, /Tổng/, 'đã có tên, SĐT nên về bước xác nhận');
+  assert.equal(c.calls[1].deliverAt, '2026-12-18T21:15:00.000Z');
+  assert.match(c.last[0].text, /#60/);
+});
+await test('buổi giao kín hết giờ → mời đổi sang đến lấy', async () => {
+  const full = slotsBetween('08:00', '12:00', 15).map(fmtMins);
+  const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '12 High St, Wodonga'], { deliverySlots: () => ({ slotMinutes: 15, max: 1, full }) });
+  assert.match(c.last.at(-1).text, /kín hết giờ/);
+  assert.equal(c.state.stage, 'type');
+});
+await test('không hỏi được máy chủ → vẫn đưa các giờ, máy chủ kiểm tra lúc tạo đơn', async () => {
+  const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '12 High St, Wodonga'], { deliverySlots: () => { throw new Error('mạng'); } });
+  assert.equal(titles(c.last)[0], '8h');
+  assert.equal(c.state.stage, 'slot');
+});
 
 console.log('Luồng đặt đơn');
 await test('đến lấy thứ 7: từ chọn món tới tạo đơn', async () => {
@@ -139,14 +225,16 @@ await test('đến lấy thứ 7: từ chọn món tới tạo đơn', async () 
 });
 
 await test('giao hàng: báo buổi giao, kiểm tra khu, cộng phí ship', async () => {
-  const c = await chat(['1 giò lụa, 1 chả bò', 'DONE', 'TYPE_DELIVERY', '12 High St, Wodonga', 'Minh', '0400111222', 'gọi trước khi tới', 'CONFIRM']);
+  const c = await chat(['1 giò lụa, 1 chả bò', 'DONE', 'TYPE_DELIVERY', '12 High St, Wodonga', 'SLOT:08:15', 'Minh', '0400111222', 'gọi trước khi tới', 'CONFIRM']);
   assert.match(c.log[2][0].text, /Thứ 7 19\/12, từ 8h đến 12h.*20h Thứ 6 18\/12/);
   assert.match(c.log[3][0].text, /phí ship \$2\.00/);
-  assert.match(c.log[6][0].text, /Phí ship: \$2\.00\nTổng: \$40\.00/);
+  assert.match(c.log[3][1].text, /mấy giờ Thứ 7 19\/12\? Mỗi khung 15 phút/);
+  assert.deepEqual(titles(c.log[3]).slice(0, 3), ['8h', '8h15', '8h30']);
+  assert.match(c.log[7][0].text, /Phí ship: \$2\.00\nTổng: \$40\.00/);
   const p = c.calls[0];
   assert.equal(p.type, 'delivery');
   assert.equal(p.address, '12 High St, Wodonga');
-  assert.equal(p.deliverAt, '2026-12-18T21:00:00.000Z');
+  assert.equal(p.deliverAt, '2026-12-18T21:15:00.000Z');
   assert.equal(p.note, '[Messenger] gọi trước khi tới');
 });
 
@@ -195,7 +283,7 @@ await test('dị ứng → chuyển nhân viên, bot im lặng; bấm menu thì 
 });
 
 await test('máy chủ báo quá giờ chốt → hỏi lại đến lấy / giao', async () => {
-  const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '3 Elm St Albury', 'Hà', '0412999888', 'NOTE_NONE', 'CONFIRM'], {
+  const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '3 Elm St Albury', 'SLOT:09:00', 'Hà', '0412999888', 'NOTE_NONE', 'CONFIRM'], {
     placeOrder: () => ({ error: 'cutoff' }),
   });
   assert.match(c.last[0].text, /quá giờ chốt/);

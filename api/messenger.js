@@ -107,7 +107,7 @@ export default async function handler(req, res) {
         dishes: DISHES,
         now: new Date(),
         config,
-        deps: { placeOrder: store.placeOrder, aiParse: ai ?? undefined },
+        deps: { placeOrder: store.placeOrder, deliverySlots: store.deliverySlots, aiParse: ai ?? undefined },
       });
       // Lưu trước rồi mới gửi, để Meta gửi lại tin cũ thì bot nhận ra và không làm lại
       await store.save(job.psid, next);

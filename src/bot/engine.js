@@ -5,6 +5,7 @@
 // Chỉ khi khách bấm "Xác nhận đặt" mới tạo đơn (gọi place_web_order như website), đơn hiện trong app quán.
 import { T } from './i18n.js';
 import { buildIndex, intentOf, isQuestion, langOf, norm, parseItems } from './parse.js';
+import { fmtMins, minsOf as slotMins, nearestFree, slotSettings, slotsBetween, slotStart } from '../lib/deliverySlots.js';
 import { addDaysKey, dowOfKey, localParts, minsOf, nextDelivery, nextPickupDay, parseWhen, PICKUP_CLOSE, PICKUP_OPEN, webSettings, zonedToDate } from './time.js';
 import { DEFAULT_ZONES, matchZone } from './zones.js';
 
@@ -246,8 +247,9 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
       return say(t.noDelivery, [{ title: t.btnPickup, payload: P.PICKUP }, { title: t.btnHuman, payload: P.HUMAN }]);
     }
     s.type = 'delivery';
-    s.deliverAt = zonedToDate(d.key, d.start).toISOString();
-    s.when = `${t.day(d.key, dowOfKey(d.key))}, ${t.time(d.start)}–${t.time(d.end)}`;
+    s.deliverAt = null; // chọn khung giờ ship sau khi có địa chỉ
+    s.slotDay = d.key;
+    s.when = '';
     s.autoNote = '';
     s.stage = 'address';
     say(t.deliveryWhen(t.day(d.key, dowOfKey(d.key)), d.start, d.end, t.day(d.cutoffKey, dowOfKey(d.cutoffKey)), web.deliveryCutoff));
@@ -256,7 +258,72 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
     say(t.askAddress, quick);
   };
 
-  const setAddress = (addr) => {
+  // Khung giờ ship: mỗi khung (mặc định 15 phút) chỉ một đơn giao. Hỏi máy chủ các khung
+  // đã đầy rồi chỉ đưa khách giờ còn trống. Máy chủ kiểm tra lại lúc tạo đơn.
+  const slotPlan = async () => {
+    const d = nextDelivery(now, web);
+    if (!d) return null;
+    let info = null;
+    try {
+      info = await deps.deliverySlots?.(d.key);
+    } catch {
+      info = null;
+    }
+    const step = Number(info?.slotMinutes) || slotSettings(shop.webOrdering).minutes;
+    const all = slotsBetween(d.start, d.end, step);
+    const full = new Set((Array.isArray(info?.full) ? info.full : []).map(slotMins));
+    return { d, step, all, full };
+  };
+
+  const slotQuick = (plan, around) => {
+    let free = plan.all.filter((m) => !plan.full.has(m));
+    if (around != null) free = [...free].sort((a, b) => Math.abs(a - around) - Math.abs(b - around) || a - b).slice(0, 12).sort((a, b) => a - b);
+    return free.slice(0, 12).map((m) => ({ title: t.time(fmtMins(m)), payload: `SLOT:${fmtMins(m)}` }));
+  };
+
+  const askSlot = async (intro) => {
+    const plan = await slotPlan();
+    if (!plan || plan.d.key !== s.slotDay) {
+      s.stage = 'type';
+      return say(t.noDelivery, [{ title: t.btnPickup, payload: P.PICKUP }, { title: t.btnHuman, payload: P.HUMAN }]);
+    }
+    s.slotFull = [...plan.full].map(fmtMins);
+    s.slotStep = plan.step;
+    const quick = slotQuick(plan);
+    if (!quick.length) {
+      s.stage = 'type';
+      return say(t.slotsFull, [{ title: t.btnPickupInstead, payload: P.PICKUP }, { title: t.btnHuman, payload: P.HUMAN }]);
+    }
+    s.stage = 'slot';
+    say(intro ?? t.askSlot(t.day(s.slotDay, dowOfKey(s.slotDay)), plan.step), quick);
+  };
+
+  const setSlot = async (hhmm) => {
+    const step = s.slotStep || slotSettings(shop.webOrdering).minutes;
+    const d = nextDelivery(now, web);
+    if (!d || d.key !== s.slotDay) return askSlot();
+    const all = slotsBetween(d.start, d.end, step);
+    const mins = slotStart(slotMins(hhmm), step);
+    if (!all.includes(mins)) {
+      return say(t.slotOutside(d.start, d.end), slotQuick({ all, full: new Set((s.slotFull ?? []).map(slotMins)) }, slotMins(hhmm)));
+    }
+    const full = new Set((s.slotFull ?? []).map(slotMins));
+    if (full.has(mins)) {
+      const next = nearestFree(mins, all, full);
+      if (next == null) {
+        s.stage = 'type';
+        return say(t.slotsFull, [{ title: t.btnPickupInstead, payload: P.PICKUP }, { title: t.btnHuman, payload: P.HUMAN }]);
+      }
+      return say(t.slotTaken(fmtMins(mins), fmtMins(next)), slotQuick({ all, full }, mins));
+    }
+    s.deliverAt = zonedToDate(s.slotDay, fmtMins(mins)).toISOString();
+    s.when = `${t.day(s.slotDay, dowOfKey(s.slotDay))}, ${t.time(fmtMins(mins))}`;
+    // Chọn lại giờ sau khi máy chủ báo khung vừa bị lấy: đã có tên, SĐT thì về bước xác nhận
+    if (s.name && s.phone) return showSummary();
+    askName();
+  };
+
+  const setAddress = async (addr) => {
     const a = addr.trim().slice(0, 200);
     const zone = a.length >= 5 ? matchZone(a, zones) : null;
     if (!zone) {
@@ -265,7 +332,7 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
     s.address = a;
     s.fee = Number(zone.fee) || 0;
     say(t.zoneFee(zone.name, s.fee));
-    askName();
+    await askSlot();
   };
 
   const askName = () => {
@@ -323,7 +390,7 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
   const resetOrder = () => {
     s.cart = [];
     s.stage = 'idle';
-    for (const k of ['type', 'deliverAt', 'when', 'address', 'fee', 'name', 'phone', 'note', 'autoNote', 'orderKey', 'pickupDay']) delete s[k];
+    for (const k of ['type', 'deliverAt', 'when', 'slotDay', 'slotFull', 'slotStep', 'address', 'fee', 'name', 'phone', 'note', 'autoNote', 'orderKey', 'pickupDay']) delete s[k];
   };
 
   const place = async () => {
@@ -353,6 +420,11 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
       if (e === 'time') {
         say(t.tooSoon(res.leadMinutes ?? web.leadMinutes));
         return s.type === 'delivery' ? goCheckout() : askPickupTime();
+      }
+      if (e === 'slot_taken' && s.type === 'delivery') {
+        s.deliverAt = null;
+        const note = res.next ? t.slotTakenLate(res.next) : t.slotsFull;
+        return askSlot(note);
       }
       if (e === 'closed_date' || e === 'delivery_day' || e === 'cutoff') {
         say(t.errors[e]);
@@ -404,6 +476,10 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
   // ---------------- nút bấm ----------------
   const payload = input.payload;
   if (payload) {
+    if (payload.startsWith('SLOT:')) {
+      if (s.stage === 'slot') await setSlot(payload.slice(5));
+      return { state: s, out }; // nút cũ thì bỏ qua
+    }
     if (payload.startsWith('TIME:')) {
       const [key, time] = payload.slice(5).split('T');
       if (s.stage !== 'time' && s.stage !== 'time_typed') return { state: s, out }; // nút cũ
@@ -449,7 +525,7 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
         say(t.askTimeTyped);
         break;
       case P.ADDR_SAVED:
-        if (s.stage === 'address' && s.savedAddress) setAddress(s.savedAddress);
+        if (s.stage === 'address' && s.savedAddress) await setAddress(s.savedAddress);
         break;
       case P.NAME_SAVED:
         if (s.stage === 'name' && s.savedName) setName(s.savedName);
@@ -524,8 +600,15 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
         say(t.stageHint.address);
         return { state: s, out };
       }
-      setAddress(text);
+      await setAddress(text);
       return { state: s, out };
+    case 'slot': {
+      const w = parseWhen(text, now, s.slotDay, norm);
+      if (!w) say(t.badSlot);
+      else if (w.key !== s.slotDay) say(t.slotDayOnly(t.day(s.slotDay, dowOfKey(s.slotDay))));
+      else await setSlot(w.time);
+      return { state: s, out };
+    }
     case 'name':
       setName(text);
       return { state: s, out };
