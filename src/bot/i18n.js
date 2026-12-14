@@ -122,6 +122,7 @@ export const T = {
         .filter(Boolean)
         .join('\n'),
     handoff: 'Mình đã báo quán, nhân viên sẽ trả lời bạn ngay khi có thể (thường trong ngày).',
+    bank: 'Dạ quán sẽ nhắn số tài khoản cho bạn để chuyển khoản nhé. Mình đã báo quán rồi ạ.',
     allergy: 'Câu hỏi về dị ứng và thành phần món cần quán trả lời chính xác, nên mình đã chuyển cho nhân viên. Bạn chờ quán nhắn lại nhé.',
     thanks: 'Không có gì ạ! Cần gì bạn cứ nhắn nhé.',
     fallback: 'Mình là trợ lý tự động nên chỉ giúp được thực đơn, đặt món và giờ lấy / giao. Bạn chọn bên dưới, hoặc bấm "Gặp nhân viên".',
@@ -232,6 +233,7 @@ export const T = {
         .filter(Boolean)
         .join('\n'),
     handoff: "I've let the shop know. Someone will reply as soon as they can (usually the same day).",
+    bank: "The shop will message you the account details for the transfer. I've let them know.",
     allergy: "Questions about allergies and ingredients need an exact answer from the shop, so I've passed this to the staff. They'll message you back.",
     thanks: "You're welcome! Message any time.",
     fallback: "I'm an automated assistant, so I can help with the menu, orders and pickup or delivery times. Choose below, or tap \"Talk to staff\".",

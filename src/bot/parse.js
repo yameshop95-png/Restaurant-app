@@ -129,6 +129,9 @@ export function intentOf(text) {
   const has = (re) => re.test(t);
   if (has(/ (di ung|allerg\w*|gluten|dau phong|peanut\w*|nut|nuts|halal|chay|vegan|vegetarian|thanh phan|ingredient\w*|tom|shrimp|seafood) /))
     return 'allergy';
+  // Xin số tài khoản để chuyển khoản: James tự gửi (14/12), bot không bao giờ gửi số tài khoản
+  if (has(/ (so tai khoan|stk|tai khoan ngan hang|tk ngan hang|thong tin chuyen khoan|chuyen khoan (vao|qua|cho|toi) (dau|so nao|tk nao|tai khoan nao)|chuyen khoan the nao|chuyen khoan sao|bsb|account number|account details|bank details|bank account|payid|pay id) /))
+    return 'bank';
   if (has(/ (nhan vien|nguoi that|gap chu|gap nguoi|noi chuyen voi|human|staff|real person|agent|owner) /)) return 'human';
   if (has(/ (huy|huy don|cancel|thoi khong dat) /)) return 'cancel';
   if (has(/ (xong|het roi|du roi|vay thoi|thoi|done|that s all|thats all|finish\w*|ok xong|chot|chot don|checkout) /)) return 'done';

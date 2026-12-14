@@ -282,6 +282,16 @@ await test('dị ứng → chuyển nhân viên, bot im lặng; bấm menu thì 
   assert.match(c.log[2][0].text, /Đang hết: Chả bì/);
 });
 
+await test('khách xin số tài khoản → bot không gửi số, báo quán tự gửi và chuyển cho quán', async () => {
+  for (const q of ['cho chị xin số tài khoản nhé', 'stk quán là gì em', 'chuyển khoản vào đâu vậy', 'can I have your bank details?']) {
+    const c = await chat([q, 'alo']);
+    assert.match(c.log[0][0].text, /số tài khoản|account details/, q);
+    assert.doesNotMatch(c.log[0][0].text, /\d{6,}/, 'không có dãy số nào');
+    assert.equal(c.log[1].length, 0, 'đã chuyển cho quán: bot im lặng');
+  }
+  assert.equal(intentOf('trả tiền mặt hay chuyển khoản được'), 'info', 'hỏi cách trả tiền vẫn là thông tin thường');
+});
+
 await test('máy chủ báo quá giờ chốt → hỏi lại đến lấy / giao', async () => {
   const c = await chat(['1 giò lụa', 'DONE', 'TYPE_DELIVERY', '3 Elm St Albury', 'SLOT:09:00', 'Hà', '0412999888', 'NOTE_NONE', 'CONFIRM'], {
     placeOrder: () => ({ error: 'cutoff' }),

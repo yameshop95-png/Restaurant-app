@@ -571,6 +571,10 @@ export async function handle({ state, input, shop = {}, menu = [], dishes = [], 
     handoff(t.allergy);
     return { state: s, out };
   }
+  if (intent === 'bank') {
+    handoff(t.bank); // quán tự gửi số tài khoản
+    return { state: s, out };
+  }
   if (intent === 'human') {
     handoff(t.handoff);
     return { state: s, out };
