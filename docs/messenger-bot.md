@@ -25,7 +25,7 @@ Thực đơn bot gửi lấy thẳng từ app quán. Tuần nào bạn sửa mó
 | `scripts/messenger-setup.mjs` | Cài nút "Bắt đầu", lời chào và menu cố định trên Messenger |
 | `sql/web_order_dedupe.sql` | Thêm khung giờ ship: mỗi khung 15 phút chỉ 1 đơn giao, hàm `delivery_slots` cho web và bot |
 | `src/lib/deliverySlots.js` | Quy tắc khung giờ ship dùng chung cho website, bot và app quán |
-| `tests/messenger-bot/run.mjs` | 45 bài thử: `npm run test:messengerbot` |
+| `tests/messenger-bot/run.mjs` | 46 bài thử: `npm run test:messengerbot` |
 
 ## Các bước bạn tự làm
 
