@@ -10,6 +10,9 @@
     },
     "api/backup.js": {
       "maxDuration": 60
+    },
+    "api/messenger.js": {
+      "maxDuration": 10
     }
   },
   "crons": [
