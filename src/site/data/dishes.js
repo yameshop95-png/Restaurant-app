@@ -298,7 +298,7 @@ export const DISHES = [
     id: '8b03d2fb-7751-4c4f-a43a-3b709516d542',
     slug: 'tau-hu-singapore',
     category: 'desserts',
-    photo: null,
+    photo: '/site/photos/tau-hu-singapore.webp',
     en: {
       name: 'Tàu hũ Singapore – silky tofu pudding in sweet soy milk',
       title: 'Tàu hũ Singapore (tofu pudding)',
