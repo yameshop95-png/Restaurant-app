@@ -95,11 +95,13 @@ export default defineConfig(({ isSsrBuild }) => ({
         importScripts: ['sw-redirect.js'],
         // Font chữ (Google Fonts): lưu lại để lần sau mở không cần mạng vẫn đúng font
         runtimeCaching: [
-          // Ảnh nhỏ món trong danh sách đơn (36 KB tất cả): lưu lại để mở lại không cần mạng
+          // Ảnh nhỏ món trong danh sách đơn (36 KB tất cả): hiện bản đã lưu cho nhanh nhưng luôn
+          // tải lại ở nền để thay ảnh món là app tự cập nhật (CacheFirst cũ giữ ảnh cũ tới 90 ngày —
+          // sự cố ảnh lạp xưởng 15/12/2026). Đổi tên cache để bỏ ngay kho 'thumbs' cũ đang chứa ảnh stale.
           {
             urlPattern: /\/site\/thumbs\//,
-            handler: 'CacheFirst',
-            options: { cacheName: 'thumbs', expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 90 } },
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'thumbs-v2', expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 90 } },
           },
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,
