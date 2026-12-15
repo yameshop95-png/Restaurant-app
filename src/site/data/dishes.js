@@ -44,7 +44,7 @@ export const DISHES = [
     id: '56bb3a34-33e7-430f-9c81-5382488a6aa1',
     slug: 'banh-uot',
     category: 'rolls',
-    photo: null,
+    photo: '/site/photos/banh-uot.webp',
     en: {
       name: 'Bánh ướt – plain steamed rice rolls',
       short: 'Plain steamed rice rolls with no filling, served with nước mắm (dipping fish sauce).',
