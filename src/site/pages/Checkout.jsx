@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, Check, Clock, Loader2, MessageCircle, Minus, Phone, Plus, ShoppingBag, Truck } from 'lucide-react';
 import { DEFAULT_ZONES } from '../../lib/shippingZones';
+import { fmtMins, minsOf, slotSettings, slotsBetween } from '../../lib/deliverySlots';
 import { qtyStepForName } from '../../lib/qtyStep';
 import { formatMoney } from '../format';
 import { TEXT } from '../../order/i18n';
@@ -96,6 +97,7 @@ export default function Checkout() {
     note: '',
     consent: false, // đồng ý nhận tin nhắn; mặc định không tích (Spam Act)
     deliveryDate: '',
+    deliverySlot: '', // giờ giao "HH:MM": mỗi khung 15 phút chỉ một đơn giao
     website: '', // ô bẫy chống máy tự gửi, người thật không thấy
   }));
   // Tên / SĐT / địa chỉ lần đặt trước (lưu trên máy khách)
@@ -170,6 +172,33 @@ export default function Checkout() {
     }
   }, [deliveryDays, form.deliveryDate]);
 
+  // Khung giờ ship: hỏi máy chủ khung nào của ngày giao đã có đơn, chỉ cho chọn giờ còn trống.
+  // Máy chủ kiểm tra lại lúc tạo đơn, nên hai khách bấm cùng lúc cũng không trùng được.
+  const [slotInfo, setSlotInfo] = useState(null); // { day, minutes, full: Set<phút> }
+  const loadSlots = async (day) => {
+    if (!day) return;
+    const { data: r, error } = await siteClient().rpc('delivery_slots', { p_day: day });
+    const minutes = Number(r?.slotMinutes) || slotSettings(web).minutes;
+    // Không hỏi được máy chủ: vẫn cho chọn mọi giờ, máy chủ sẽ báo nếu khung đã có người
+    const full = new Set(!error && Array.isArray(r?.full) ? r.full.map(minsOf) : []);
+    setSlotInfo({ day, minutes, full });
+  };
+  useEffect(() => {
+    if (form.type === 'delivery' && form.deliveryDate) loadSlots(form.deliveryDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.type, form.deliveryDate, data]);
+  const slotMinutes = slotInfo?.minutes ?? slotSettings(web).minutes;
+  const freeSlots = useMemo(() => {
+    if (!slotInfo || slotInfo.day !== form.deliveryDate) return [];
+    return slotsBetween(dStart, dEnd, slotMinutes)
+      .filter((m) => !slotInfo.full.has(m))
+      .map(fmtMins);
+  }, [slotInfo, form.deliveryDate, dStart, dEnd, slotMinutes]);
+  useEffect(() => {
+    if (!slotInfo || slotInfo.day !== form.deliveryDate) return;
+    if (!freeSlots.includes(form.deliverySlot)) setForm((f) => ({ ...f, deliverySlot: freeSlots[0] ?? '' }));
+  }, [freeSlots, slotInfo, form.deliveryDate, form.deliverySlot]);
+
   // Đã quá hạn đặt online cho ngày giao sắp tới (từ hạn chót đến hết giờ giao): báo khách gọi hoặc nhắn tin cho quán
   const pastCutoff = useMemo(() => {
     const now = new Date();
@@ -232,8 +261,8 @@ export default function Checkout() {
   const fee = zone ? Number(zone.fee) || 0 : 0;
   const total = subtotal + fee;
   const due = isDelivery
-    ? form.deliveryDate
-      ? new Date(`${form.deliveryDate}T${dStart}`)
+    ? form.deliveryDate && form.deliverySlot
+      ? new Date(`${form.deliveryDate}T${form.deliverySlot}`)
       : null
     : form.date && form.time
       ? new Date(`${form.date}T${form.time}`)
@@ -250,8 +279,15 @@ export default function Checkout() {
   const leadLabel = formatLead(lead, lang);
   const pickupTooSoon = !isDelivery && (!due || due.getTime() < earliestReady(new Date(), lead).getTime());
   const pickupBeforeOpen = !isDelivery && due && due.getHours() < 6;
+  const slotsLoaded = !!slotInfo && slotInfo.day === form.deliveryDate;
   if (isDelivery ? !due : pickupTooSoon || pickupBeforeOpen)
-    errors.time = isDelivery ? t.errors.cutoff : t.errTime(leadLabel);
+    errors.time = isDelivery
+      ? !form.deliveryDate
+        ? t.errors.cutoff
+        : slotsLoaded && !freeSlots.length
+          ? t.errors.slots_full
+          : t.errSlot
+      : t.errTime(leadLabel);
   if (!isDelivery && due && !isSaturdayKey(form.date) && !form.note.trim()) errors.note = t.errPickupNote;
   if (!count) errors.items = t.errItems;
   const shown = submitted ? errors : {};
@@ -279,10 +315,9 @@ export default function Checkout() {
       address: isDelivery ? address : '',
       note: form.note.trim(),
       deliverAt: due.toISOString(),
-      // A5: đơn giao hàng có thêm giờ CUỐI khung (deliverBy) để app không báo
-      // trễ từ giờ mở khung. Máy chủ (place_web_order) tự tính lại từ
-      // deliveryEnd trong Cài đặt — giá trị ở đây chỉ để khớp bản ghi trả về.
-      deliverBy: isDelivery && form.deliveryDate ? new Date(`${form.deliveryDate}T${dEnd}`).toISOString() : undefined,
+      // Đơn giao hàng có thêm giờ CUỐI khung ship (7:00 → 7:15). Máy chủ
+      // (place_web_order) tự tính lại — giá trị ở đây chỉ để khớp bản ghi trả về.
+      deliverBy: isDelivery && due ? new Date(due.getTime() + slotMinutes * 60000).toISOString() : undefined,
       items: items.map((i) => ({ id: i.id, qty: i.qty })),
       lang, // để quán nhắn tin xác nhận đúng ngôn ngữ khách dùng
       marketingConsent: form.consent,
@@ -299,6 +334,12 @@ export default function Checkout() {
     if (res?.error) {
       const msg = t.errors[res.error];
       if (res.error === 'time') return setServerError(t.errTime(res.leadMinutes ?? lead));
+      if (res.error === 'slot_taken') {
+        // Khách khác vừa lấy khung này: tải lại giờ trống, chọn sẵn khung gần nhất
+        await loadSlots(form.deliveryDate);
+        if (res.next) setForm((f) => ({ ...f, deliverySlot: res.next }));
+        return setServerError(res.next ? t.errors.slot_taken(formatClock(res.next, lang)) : t.errors.slots_full);
+      }
       if (res.error === 'cutoff' || res.error === 'delivery_day' || res.error === 'closed_date') load();
       if (res.error === 'unavailable') {
         load();
@@ -517,24 +558,39 @@ export default function Checkout() {
 
               {isDelivery ? (
                 <>
-                <Field
-                  label={t.deliveryDay}
-                  error={shown.time}
-                  hint={t.deliveryWindow(formatClock(dStart, lang), formatClock(dEnd, lang))}
-                >
-                  <select
-                    id="order-delivery-date"
-                    value={form.deliveryDate}
-                    onChange={set('deliveryDate')}
-                    className={inputClass(shown.time)}
-                  >
-                    {deliveryDays.map((d) => (
-                      <option key={d.key} value={d.key} className="bg-card">
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label={t.deliveryDay} hint={t.deliveryWindow(formatClock(dStart, lang), formatClock(dEnd, lang))}>
+                    <select
+                      id="order-delivery-date"
+                      value={form.deliveryDate}
+                      onChange={set('deliveryDate')}
+                      className={inputClass(false)}
+                    >
+                      {deliveryDays.map((d) => (
+                        <option key={d.key} value={d.key} className="bg-card">
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {/* Mỗi khung 15 phút chỉ một đơn giao: chỉ hiện giờ còn trống */}
+                  <Field label={t.deliveryTime} error={shown.time} hint={t.deliverySlotHint(slotMinutes)}>
+                    <select
+                      id="order-delivery-slot"
+                      value={form.deliverySlot}
+                      onChange={set('deliverySlot')}
+                      disabled={!freeSlots.length}
+                      className={inputClass(shown.time)}
+                    >
+                      {!freeSlots.length && <option value="">{slotsLoaded ? t.noSlots : '…'}</option>}
+                      {freeSlots.map((x) => (
+                        <option key={x} value={x} className="bg-card">
+                          {formatClock(x, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
                 {/* Nhắc khách giờ giao chỉ là dự kiến (ý Paul 24/11): lộ trình xếp theo khu vực nên không đúng từng phút */}
                 <div className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-relaxed text-amber-900">
                   <Clock size={17} className="mt-0.5 shrink-0" />

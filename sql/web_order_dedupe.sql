@@ -17,10 +17,70 @@
 -- deliverBy nên chạy file này TRƯỚC hay SAU deploy đều được; đơn cũ không có
 -- deliverBy thì app tự suy giờ cuối khung từ Cài đặt hiện tại. Chạy lại file này
 -- (toàn bộ, như mọi lần) sau khi gộp PR #113-4.
+--
+-- CẬP NHẬT 14/12/2026 (khung giờ ship): mỗi khung 15 phút chỉ nhận 1 đơn GIAO HÀNG
+-- (đơn đến lấy không giới hạn). Khách trước chọn 7:00 thì khách sau phải chọn 7:15…
+-- Máy chủ làm tròn giờ về đầu khung, khoá khung đó trong lúc tạo đơn (hai khách bấm
+-- cùng lúc cũng không trùng được), đếm đơn giao chưa huỷ và có hẹn giờ trong khung;
+-- đầy thì trả lỗi 'slot_taken' kèm khung trống gần nhất ('next'). deliverBy bây giờ là
+-- giờ CUỐI khung 15 phút (7:00 → 7:15) thay cho giờ cuối cả buổi giao.
+-- Đổi số phút / số đơn mỗi khung: thêm "deliverySlotMinutes" / "deliverySlotMax" vào
+-- webOrdering trong shop_settings (mặc định 15 và 1).
+-- Hàm mới delivery_slots(ngày) cho website và bot biết khung nào đã đầy (chỉ trả giờ,
+-- không có tên hay số điện thoại khách). Chạy lại toàn bộ file này khi gộp thay đổi.
 -- =====================================================================
 
 create index if not exists orders_client_key_idx on public.orders ((data ->> 'clientKey'))
   where data ? 'clientKey';
+
+-- Các khung giờ ship đã đầy của một ngày (giờ quán). Dùng nội bộ trong place_web_order
+-- và delivery_slots. Đơn đã huỷ và đơn "chưa hẹn giờ" (timeTbd) không giữ khung.
+create or replace function public.delivery_full_slots(p_day date)
+returns time[] language sql stable security definer set search_path to '' as $$
+  with web as (
+    select coalesce((select data -> 'webOrdering' from public.shop_settings where id = 1), '{}'::jsonb) as w
+  ), cfg as (
+    select least(120, greatest(5, coalesce((w ->> 'deliverySlotMinutes')::int, 15))) as mins,
+           least(20, greatest(1, coalesce((w ->> 'deliverySlotMax')::int, 1))) as mx
+    from web
+  ), ds as (
+    select case when o.data ->> 'deliverAt' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d'
+                then ((o.data ->> 'deliverAt')::timestamptz at time zone 'Australia/Sydney') end as at
+    from public.orders o
+    where o.data ->> 'type' = 'delivery'
+      and coalesce(o.data ->> 'status', '') <> 'cancelled'
+      and coalesce(o.data ->> 'timeTbd', 'false') <> 'true'
+  )
+  select coalesce(array_agg(x.s order by x.s), '{}'::time[]) from (
+    select time '00:00' + make_interval(mins => (floor(extract(epoch from ds.at::time) / 60 / cfg.mins) * cfg.mins)::int) as s
+    from ds, cfg
+    where ds.at::date = p_day
+    group by 1, cfg.mx
+    having count(*) >= cfg.mx
+  ) x
+$$;
+revoke execute on function public.delivery_full_slots(date) from public, anon, authenticated;
+
+-- Công khai cho website và bot: số phút một khung, số đơn mỗi khung và các khung đã đầy
+-- của một ngày, dạng "07:00". Chỉ trả giờ, không có thông tin khách. Chỉ nhận ngày trong
+-- khoảng hôm qua tới 30 ngày tới.
+create or replace function public.delivery_slots(p_day date)
+returns jsonb language sql stable security definer set search_path to '' as $$
+  with web as (
+    select coalesce((select data -> 'webOrdering' from public.shop_settings where id = 1), '{}'::jsonb) as w
+  )
+  select jsonb_build_object(
+    'slotMinutes', least(120, greatest(5, coalesce((w ->> 'deliverySlotMinutes')::int, 15))),
+    'max', least(20, greatest(1, coalesce((w ->> 'deliverySlotMax')::int, 1))),
+    'full', case when p_day between (now() at time zone 'Australia/Sydney')::date - 1
+                                and (now() at time zone 'Australia/Sydney')::date + 30
+            then coalesce((select jsonb_agg(to_char(t, 'HH24:MI') order by t)
+                           from unnest(public.delivery_full_slots(p_day)) t), '[]'::jsonb)
+            else '[]'::jsonb end)
+  from web
+$$;
+revoke execute on function public.delivery_slots(date) from public;
+grant execute on function public.delivery_slots(date) to anon, authenticated;
 
 create or replace function public.place_web_order(payload jsonb)
 returns jsonb language plpgsql security definer set search_path to '' as $$
@@ -58,6 +118,10 @@ declare
   consent_patch jsonb := '{}'::jsonb;
   ckey text := nullif(left(btrim(coalesce(payload ->> 'clientKey', '')), 64), '');
   prev record;
+  slot_min int := least(120, greatest(5, coalesce((web ->> 'deliverySlotMinutes')::int, 15)));
+  slot_local timestamp;
+  slot_next timestamp;
+  first_slot int;
 begin
   -- Chống trùng: khách bấm đặt lại (mạng chập chờn) với cùng mã đơn tạm → trả lại đơn đã tạo, không tạo đơn mới
   if ckey is not null then
@@ -106,6 +170,27 @@ begin
     end if;
     if (now() at time zone tz) >= (local_due::date - 1) + dcut then
       return jsonb_build_object('error', 'cutoff');
+    end if;
+    -- Khung giờ ship: làm tròn về đầu khung (7:08 → 7:00), khung phải nằm trong giờ giao
+    slot_local := local_due::date + make_interval(mins =>
+      (floor(extract(epoch from local_due::time) / 60 / slot_min) * slot_min)::int);
+    if slot_local::time < dstart or slot_local::time >= dend then
+      return jsonb_build_object('error', 'delivery_day');
+    end if;
+    local_due := slot_local;
+    due := slot_local at time zone tz;
+    -- Khoá khung này tới hết lần tạo đơn, rồi mới đếm: hai khách bấm cùng lúc không thể cùng lấy
+    perform pg_advisory_xact_lock(hashtextextended('delivery-slot:' || to_char(slot_local, 'YYYY-MM-DD HH24:MI'), 0));
+    if slot_local::time = any(public.delivery_full_slots(slot_local::date)) then
+      first_slot := ceil(extract(epoch from dstart) / 60 / slot_min)::int * slot_min;
+      select g.t into slot_next
+        from generate_series(slot_local::date + make_interval(mins => first_slot),
+                             slot_local::date + dend - interval '1 second',
+                             make_interval(mins => slot_min)) g(t)
+        where g.t::time <> all(public.delivery_full_slots(slot_local::date))
+        order by abs(extract(epoch from g.t - slot_local)), g.t desc
+        limit 1;
+      return jsonb_build_object('error', 'slot_taken', 'next', to_char(slot_next, 'HH24:MI'));
     end if;
   end if;
 
@@ -170,10 +255,10 @@ begin
     'source', 'web',
     'lang', case when payload ->> 'lang' in ('vi', 'en') then payload ->> 'lang' else 'en' end
   ) || case when ckey is not null then jsonb_build_object('clientKey', ckey) else '{}'::jsonb end
-    -- A5: giờ cuối khung giao cho đơn giao hàng = ngày giao (theo giờ quán) + deliveryEnd,
+    -- Giờ cuối khung ship của đơn giao hàng = đầu khung + số phút một khung (7:00 → 7:15),
     -- đổi về UTC dạng ISO như deliverAt ở trên. Đơn đến lấy không có deliverBy.
     || case when typ = 'delivery' then jsonb_build_object(
-         'deliverBy', to_char(((local_due::date + dend) at time zone tz) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+         'deliverBy', to_char(((local_due + make_interval(mins => slot_min)) at time zone tz) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
        else '{}'::jsonb end)
   returning number into num;
 
@@ -198,13 +283,14 @@ begin
   return jsonb_build_object('number', num, 'subtotal', subtotal, 'fee', fee, 'total', subtotal + fee,
     'deliverAt', due,
     'deliverBy', case when typ = 'delivery'
-      then to_char(((local_due::date + dend) at time zone tz) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      then to_char(((local_due + make_interval(mins => slot_min)) at time zone tz) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       else null end,
     'zone', z ->> 'name');
 end $$;
 revoke execute on function public.place_web_order(jsonb) from public;
 grant execute on function public.place_web_order(jsonb) to anon, authenticated;
 
--- Kiểm tra: cả hai phải ra true
+-- Kiểm tra: cả ba phải ra true
 select pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%clientKey%' as "đã bật chống trùng",
-       pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%deliverBy%' as "đã bật giờ cuối khung (A5)";
+       pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%deliverBy%' as "đã bật giờ cuối khung (A5)",
+       pg_get_functiondef('public.place_web_order(jsonb)'::regprocedure) like '%slot_taken%' as "đã bật khung giờ ship";
