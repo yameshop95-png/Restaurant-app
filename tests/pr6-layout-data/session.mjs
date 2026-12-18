@@ -118,5 +118,17 @@ check('C7: navigation.js dùng tên thống nhất (Tổng quan / Khách trên w
 check('C7: không còn tên cũ lẫn tiếng Anh trong navigation.js', !navSrc.includes('Màn hình chính') && !navSrc.includes('Customer Active') && !navSrc.includes('Inventory Management') && !navSrc.includes('Quản lý món ăn'));
 check('C7: BottomNav khớp navigation.js ở home + menu', bottomSrc.includes("label: 'Tổng quan'") && bottomSrc.includes("label: 'Món ăn'"));
 
+
+// --- Khách không SĐT vào danh bạ (Paul báo 18/12/2026: C Thảo gõ tên không ra) --
+const bookNoPhone = mergeInto([], [{ name: 'C Thảo', phone: '', address: '39 Melrose Dr' }]);
+check('Danh bạ: khách không SĐT được thêm (C Thảo)', bookNoPhone.length === 1 && bookNoPhone[0].address === '39 Melrose Dr');
+const bookAgain = mergeInto(bookNoPhone, [{ name: 'C Thảo', phone: '', address: '39 Melrose Dr, West Wodonga' }]);
+check('Danh bạ: đặt lại trùng tên không SĐT thì gộp một bản + cập nhật địa chỉ', bookAgain.length === 1 && bookAgain[0].address.includes('West Wodonga'));
+const bookTwo = mergeInto(bookAgain, [{ name: 'Nguyễn Thảo', phone: '', address: '9 Gordon St' }]);
+check('Danh bạ: hai tên khác nhau không SĐT vẫn hai bản riêng', bookTwo.length === 2);
+const appSrc = read('src/App.jsx');
+check('Danh bạ: createOrder không còn chặn lưu khách theo SĐT', appSrc.includes('const rememberCustomer = (customer) => saveCustomer(customer);'));
+check('Danh bạ: editOrder lưu khách không điều kiện SĐT', appSrc.includes('    saveCustomerQuiet(order.customer);') && !appSrc.includes('if (order.customer.phone) saveCustomerQuiet'));
+
 console.log(`\nPR6: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -311,8 +311,11 @@ function Shop({ account, onLogout }) {
     updateSettings({ lastBackupAt: new Date().toISOString() });
   };
 
-  // Tạo hoặc sửa đơn đều cập nhật luôn danh bạ khách hàng (khách đến lấy không để SĐT thì không lưu)
-  const rememberCustomer = (customer) => customer.phone && saveCustomer(customer);
+  // Tạo hoặc sửa đơn đều cập nhật luôn danh bạ khách hàng — kể cả khách KHÔNG có
+  // SĐT (Paul báo 18/12/2026: luật cũ chỉ lưu khách có SĐT nên 37 khách thật,
+  // VD C Thảo, tạo đơn mới gõ tên không ra). Khách không SĐT nhận diện theo tên
+  // đã chuẩn hoá (customerKey), trùng tên tự gộp một bản.
+  const rememberCustomer = (customer) => saveCustomer(customer);
   const createOrder = (order) => {
     addOrder(order);
     rememberCustomer(order.customer);
@@ -322,7 +325,7 @@ function Shop({ account, onLogout }) {
     updateOrder(id, order);
     // D-i (issue #113): sửa đơn KHÔNG cập nhật lastOrderAt của khách (chỉ tạo
     // đơn mới mới tính là một lần đặt hàng) — vẫn lưu tên / SĐT / địa chỉ mới.
-    if (order.customer.phone) saveCustomerQuiet(order.customer);
+    saveCustomerQuiet(order.customer);
     // Sửa món / số lượng / phí: hỏi in lại bill để bếp và khách có bill đúng
     const sig = (o) => JSON.stringify([o?.items, o?.shippingFee ?? 0, o?.discount ?? 0]);
     if (prev && sig(prev) !== sig(order) && window.confirm(`Đơn #${prev.number} đã đổi món. In lại bill?`)) {
