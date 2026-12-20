@@ -36,8 +36,9 @@ export default function WeeklyCollectionCard({ orders, now }) {
               <p className="font-bold tabular-nums text-slate-900">{formatMoney(data.sum[m])}</p>
             </div>
           ))}
-          <div className="rounded-2xl bg-slate-900 px-3 py-2 text-white" data-sum-method="total">
-            <p className="text-xs text-slate-300">Tổng {WEEKS_SHOWN} tuần</p>
+          {/* Nền cam + chữ trắng: đúng ở cả hai giao diện (bg-slate-900 bị giao diện tối đảo thành gần trắng → chữ trắng mất, Paul 20/12) */}
+          <div className="rounded-2xl bg-orange-500 px-3 py-2 text-white" data-sum-method="total">
+            <p className="text-xs text-white opacity-90">Tổng {WEEKS_SHOWN} tuần</p>
             <p className="font-bold tabular-nums">{formatMoney(data.sum.total)}</p>
           </div>
         </div>
