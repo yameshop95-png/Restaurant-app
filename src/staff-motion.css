@@ -494,3 +494,33 @@ html.staff-app .staff-view[data-dir='back'] .staff-stagger > *:not(.fixed) {
     background-color: #1e1e24;
   }
 }
+
+/* Giao diện TỐI trên điện thoại / iPad (Paul 20/12/2026: "theme dark chậm, bấm không ăn
+   như theme light"). iPhone vẽ bóng mờ trên luồng chính, cùng luồng nhận cú chạm, nên
+   các hiệu ứng phát sáng chỉ có ở giao diện tối làm chạm bị trễ. Trên máy cảm ứng, giao
+   diện tối dùng mức vẽ nhẹ như giao diện sáng: bỏ quầng sáng khi bấm, bỏ viền phát sáng
+   của tab dưới, bóng thẻ 2 lớp nhỏ. Vẫn giữ viền cam + cú nảy khi bấm. Máy tính có chuột
+   giữ nguyên hiệu ứng đầy đủ. Giao diện sáng không đổi. */
+@media (hover: none) and (pointer: coarse) {
+  html.staff-app:not(.theme-light) .rounded-3xl.bg-card,
+  html.staff-app:not(.theme-light) section.rounded-3xl.bg-card,
+  html.staff-app:not(.theme-light) div.rounded-3xl.bg-card,
+  html.staff-app:not(.theme-light) p.rounded-3xl.bg-card,
+  html.staff-app:not(.theme-light) button.rounded-3xl.bg-card,
+  html.staff-app:not(.theme-light) .staff-float {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.06) inset,
+      0 8px 18px -14px rgba(0, 0, 0, 0.8);
+  }
+  html.staff-app:not(.theme-light) .staff-press::after {
+    content: none;
+  }
+  html.staff-app:not(.theme-light) .staff-tab-pill::before {
+    display: none;
+  }
+  html.staff-app:not(.theme-light) .staff-tab-pill.is-active,
+  html.staff-app:not(.theme-light) .staff-tab-pill.is-squish,
+  html.staff-app:not(.theme-light) .staff-tab-pill.is-pop {
+    box-shadow: inset 0 0 0 1px rgba(255, 168, 114, 0.55);
+  }
+}
