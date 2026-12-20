@@ -11,6 +11,7 @@ import UndoToast from './components/UndoToast';
 import PageErrorBoundary from './components/PageErrorBoundary';
 import { NAV_ITEMS } from './components/navigation';
 import useAlwaysOn from './hooks/useAlwaysOn';
+import useKeyboardViewportFix from './hooks/useKeyboardViewportFix';
 import useAuth from './hooks/useAuth';
 import useCustomers from './hooks/useCustomers';
 import useMenu from './hooks/useMenu';
@@ -101,6 +102,8 @@ export default function App() {
 }
 
 function Shop({ account, onLogout }) {
+  // iOS: bàn phím đóng mà thanh menu dưới kẹt giữa màn hình → nhích cho về đáy (Paul 20/12)
+  useKeyboardViewportFix();
   const isOwner = account.role === 'owner';
   // Quản lý: như nhân viên, thêm xem tiền tuần này và quản lý tài khoản nhân viên
   const isManager = account.role === 'manager';

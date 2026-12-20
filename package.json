@@ -41,7 +41,8 @@
     "test:pr3": "node tests/pr3-payment/run.mjs",
     "test:pr6": "node tests/pr6-layout-data/run.mjs",
     "test:shiftclose": "node tests/shift-close/run.mjs",
-    "test:weekly": "node tests/weekly-collection/run.mjs"
+    "test:weekly": "node tests/weekly-collection/run.mjs",
+    "test:keyboardfix": "node tests/keyboard-fix/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
