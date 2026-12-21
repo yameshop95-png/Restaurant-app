@@ -375,7 +375,7 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
                   type="button"
                   onClick={() => setFormType('delivery')}
                   aria-pressed={isDelivery}
-                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'}`}
+                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-card text-slate-600 active:bg-slate-100'}`}
                 >
                   <Truck size={16} /> Giao hàng
                 </button>
@@ -383,7 +383,7 @@ export default function NewOrderSheet({ type, order, menu, customers = [], order
                   type="button"
                   onClick={() => setFormType('pickup')}
                   aria-pressed={!isDelivery}
-                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${!isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'}`}
+                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${!isDelivery ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-300 bg-card text-slate-600 active:bg-slate-100'}`}
                 >
                   <ShoppingBag size={16} /> Đến lấy
                 </button>

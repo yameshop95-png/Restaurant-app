@@ -279,15 +279,36 @@ html.staff-app .staff-tab-pill {
   white-space: nowrap;
 }
 
-/* Five labels on a 320px phone: 13px wraps the pill. 12px keeps one line. */
-@media (max-width: 359px) {
+/* Sáu mục trên điện thoại: chữ 13px + đệm 8px làm "Tổng quan" tràn khỏi ô 65px (390px)
+   và đè nhãn bên cạnh ở 360–375px. Dưới 431px: chữ 12px, đệm 3px, và mỗi ô rộng theo
+   chữ của nó (nhãn dài được chia nhiều chỗ hơn "Thêm") thay vì sáu ô bằng nhau. */
+@media (max-width: 430px) {
   html.staff-app .staff-tab {
+    flex: 1 1 auto;
     font-size: 12px;
   }
   html.staff-app .staff-tab-pill {
-    padding-left: 4px;
-    padding-right: 4px;
+    padding-left: 3px;
+    padding-right: 3px;
   }
+}
+@media (max-width: 359px) {
+  html.staff-app .staff-tab {
+    font-size: 11px;
+  }
+  html.staff-app .staff-tab-pill {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+
+/* Giao diện tối đảo slate-900 thành gần trắng (#f8fafc) nhưng text-white vẫn trắng:
+   chữ trắng trên nền trắng (ô chú thích biểu đồ, nút đang chọn ở Báo cáo, nút Đóng).
+   Chữ "trắng" nằm trên nền slate-900 thì dùng màu mực tối. Giao diện sáng có luật riêng
+   trong staff-light.css. */
+html.staff-app:not(.theme-light) .bg-slate-900.text-white,
+html.staff-app:not(.theme-light) .bg-slate-900 .text-white {
+  color: var(--color-slate-50);
 }
 
 html.staff-app .staff-tab-pill.staff-press::after {

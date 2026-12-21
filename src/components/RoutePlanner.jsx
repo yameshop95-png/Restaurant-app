@@ -422,19 +422,19 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
               <p className="font-bold text-slate-900">
                 #{order.number} · {order.customer?.name || 'Khách'}
               </p>
-              <p className="truncate text-sm text-slate-600">
-                {shortAddress(order.customer?.address)}
+              {/* Giờ giao đứng trước, địa chỉ tự xuống hàng khi hẹp: ở 390px bản cũ cắt mất giờ ("Giao 08:0…") */}
+              <p className="flex flex-wrap gap-x-1.5 text-sm text-slate-600">
                 {order.deliverAt && !order.timeTbd ? (
-                  <span className="font-semibold text-blue-700">
-                    {' '}
-                    · Giao{' '}
+                  <span className="whitespace-nowrap font-semibold text-blue-700">
+                    Giao{' '}
                     {isWindowedOrder(order)
                       ? `${hhmm(order.deliverAt)}–${hhmm(deadlineOf(order, webOrdering))}`
                       : hhmm(order.deliverAt)}
                   </span>
                 ) : (
-                  <span> · Chưa có giờ giao</span>
+                  <span className="whitespace-nowrap">Chưa có giờ giao</span>
                 )}
+                <span className="min-w-0 truncate">{shortAddress(order.customer?.address)}</span>
               </p>
             </div>
             <button

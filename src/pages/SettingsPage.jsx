@@ -165,7 +165,7 @@ function ShopInfo({ settings, onUpdateSettings }) {
             </button>
             {settings.logo && (
               <button
-                onClick={() => onUpdateSettings({ logo: null })}
+                onClick={() => window.confirm('Bỏ logo của quán? Bill và app sẽ không còn hiện logo.') && onUpdateSettings({ logo: null })}
                 className="flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 active:bg-red-100"
               >
                 <Trash2 size={15} /> Bỏ logo
