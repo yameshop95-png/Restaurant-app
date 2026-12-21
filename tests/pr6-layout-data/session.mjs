@@ -88,7 +88,8 @@ const ordersSrc = read('src/pages/OrdersPage.jsx');
 check('Nit 1: OrdersPage gọi dueInfo kèm webOrdering', ordersSrc.includes('dueInfo(order, now, webOrdering)'));
 check('Nit 1: OrderCard nhận webOrdering từ settings ở mọi chỗ render', (ordersSrc.match(/webOrdering=\{settings\?\.webOrdering \?\? null\}/g) ?? []).length >= 2);
 const opsSrc = read('src/lib/opsReport.js');
-check('Nit 2: opsReport gọi planRouteByArea kèm webOrdering', opsSrc.includes('planRouteByArea(runOrders, geo, start, now, { homeSide, webOrdering })'));
+// (12/2026: lời gọi nằm trong runPlan, giờ xuất phát danh nghĩa `depart` thay cho `now`.)
+check('Nit 2: opsReport gọi planRouteByArea kèm webOrdering', opsSrc.includes('planRouteByArea(runOrders, geo, start, depart, { homeSide, webOrdering })'));
 check('Nit 2: OpsCards truyền webOrdering vào deliveryReport', read('src/components/OpsCards.jsx').includes('webOrdering: settings?.webOrdering ?? null'));
 
 // --- C1/C2/C3/C5/C6: khoá cấu trúc UI --------------------------------------

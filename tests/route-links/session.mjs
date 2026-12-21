@@ -253,8 +253,10 @@ for (const app of ['google', 'apple']) {
   const byTime = planRoute(mixed, geoOf(mixed), SHOP, now8, 30);
   check('khu vực: giao hết Wodonga rồi mới qua sông (1 lần qua sông)', sideSeq(byArea) === 'VVVNNNN');
   check('khu vực: tổng km ít hơn kiểu theo giờ ít nhất 30%', byArea.totalKm < byTime.totalKm * 0.7);
-  check('khu vực: hai phần "Bên Wodonga" và "Albury – Lavington · từ ~10:00"',
-    byArea.slots.map((s) => s.label).join('|') === 'Bên Wodonga|Albury – Lavington · từ ~10:00');
+  // (Nhãn bên kia sông không còn ghi "từ ~10:00": bản tối ưu 12/2026 qua sông khi
+  // giao xong bên quán hoặc khi có đơn sắp tới hạn, không theo mốc 10:00 cứng.)
+  check('khu vực: hai phần "Bên Wodonga" và "Albury – Lavington"',
+    byArea.slots.map((s) => s.label).join('|') === 'Bên Wodonga|Albury – Lavington');
   check('khu vực: số thứ tự 1..7 liên tục', byArea.slots.flatMap((s) => s.stops.map((x) => x.index)).join() === '1,2,3,4,5,6,7');
 
   // Đơn Albury hẹn 9:30 (trước 10:00) mà giao hết Wodonga vẫn kịp: đứng đầu phần bên kia sông

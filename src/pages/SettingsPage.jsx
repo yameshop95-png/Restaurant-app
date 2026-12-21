@@ -389,12 +389,12 @@ function MapsSettings({ settings, onUpdateSettings }) {
 
 // B7 (PR #113-4): cách xếp lộ trình chọn Ở ĐÂY, một lần cho mọi máy — màn Đơn
 // ship hằng ngày không còn công tắc "Theo khu vực / Theo giờ hẹn" nữa.
-// 'area' (mặc định): giao hết bên quán trước, qua sông sau, đơn hẹn giờ cụ thể
-// vẫn được tôn trọng theo hạn chót (khung giờ của đơn web tính tới giờ cuối
-// khung — A5). 'time': xếp theo khung giờ hẹn như trước PR #112.
+// 'area' (mặc định): tối ưu "kịp giờ trước, ít km sau" — bên quán trước, qua sông
+// sau, đơn nào sắp tới hạn chót thì đẩy lên trước (lib/route, planRouteByArea).
+// 'time': xếp theo khung giờ hẹn như trước PR #112.
 function RouteModeSettings({ settings, onUpdateSettings }) {
   const options = [
-    ['area', 'Theo khu vực + khung giờ', 'Bên quán trước, qua sông sau; đơn web tính theo cả khung giao'],
+    ['area', 'Theo khu vực + giờ hẹn', 'Bên quán trước, qua sông sau; đơn sắp tới hạn được đẩy lên cho kịp giờ'],
     ['time', 'Theo giờ hẹn', 'Giờ sớm trước, trong khung tối ưu quãng đường'],
   ];
   const current = settings.routeMode === 'time' ? 'time' : 'area';

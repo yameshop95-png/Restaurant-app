@@ -144,6 +144,35 @@ export function regionReport(orders, range, zones = DEFAULT_ZONES) {
 }
 
 // --- Thẻ C: Giao hàng ----------------------------------------------------------
+// Lộ trình ước tính của MỘT đợt đã/đang chạy. planRouteByArea xếp theo "kịp giờ
+// trước, ít km sau" tính từ lúc xe xuất phát, nên với một đợt trong quá khứ phải
+// đặt giờ xuất phát danh nghĩa (10 phút trước giờ hẹn sớm nhất của đợt) — nếu lấy
+// "bây giờ" thì mọi đơn cũ đều tính là trễ, thứ tự và số km ra sai và đổi theo giờ xem.
+// Kết quả được nhớ theo nội dung đợt: thẻ Giao hàng gọi deliveryReport hai lần (kỳ
+// đang xem + toàn bộ cho bình dầu) và vẽ lại nhiều lần, không phải xếp lại mỗi lần.
+const runPlanCache = new Map();
+const RUN_PLAN_CACHE_MAX = 300;
+function runPlan(runOrders, geo, start, now, homeSide, webOrdering) {
+  const timed = runOrders.filter((o) => o.deliverAt && !o.timeTbd).map((o) => new Date(o.deliverAt).getTime());
+  const depart = timed.length ? new Date(Math.min(...timed) - 10 * 60000) : now;
+  const key = JSON.stringify([
+    homeSide,
+    start ? [start.lat, start.lng] : null,
+    timed.length ? depart.getTime() : null,
+    webOrdering?.deliveryEnd ?? null,
+    runOrders.map((o) => {
+      const g = geo?.get(o.id);
+      return [o.id, o.deliverAt ?? null, o.deliverBy ?? null, o.timeTbd ? 1 : 0, o.source ?? null, o.customer?.address ?? null, g ? [g.lat, g.lng, g.zone ?? null] : null];
+    }),
+  ]);
+  const hit = runPlanCache.get(key);
+  if (hit) return hit;
+  const plan = planRouteByArea(runOrders, geo, start, depart, { homeSide, webOrdering });
+  if (runPlanCache.size >= RUN_PLAN_CACHE_MAX) runPlanCache.delete(runPlanCache.keys().next().value);
+  runPlanCache.set(key, plan);
+  return plan;
+}
+
 // Gom đơn giao theo từng đợt thứ Bảy trong kỳ, chạy planRouteByArea bằng toạ độ
 // đã có sẵn (nơi gọi truyền vào: storedGeoOf trước, cachedGeocode sau — không tra
 // mạng ở đây) và cộng dồn điểm dừng / km / thời gian ước tính.
@@ -171,7 +200,7 @@ export function deliveryReport(orders, range, { geo, start, homeSide = 'vic', co
   for (const [sat, runOrders] of runs) {
     // Nit mang sang từ PR 4 (Claude): phải truyền webOrdering để đơn web cũ
     // chưa có deliverBy được tính khung giờ theo Cài đặt như RoutePlanner.
-    const plan = planRouteByArea(runOrders, geo, start, now, { homeSide, webOrdering });
+    const plan = runPlan(runOrders, geo, start, now, homeSide, webOrdering);
     const runStops = plan.slots.reduce((n, s) => n + s.stops.length, 0);
     stops += runStops;
     crowKm += plan.totalKm;
