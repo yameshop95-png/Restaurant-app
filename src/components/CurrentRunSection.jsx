@@ -221,7 +221,7 @@ export default function CurrentRunSection({ orders, menu, settings, onNavigate }
           onClick={() => onNavigate?.('prep')}
           className="block w-full border-t border-slate-100 px-5 py-3 text-left text-sm font-semibold text-blue-600 active:bg-slate-50"
         >
-          Chuẩn bị chi tiết ở trang Chuẩn bị →
+          Chuẩn bị chi tiết ở trang Phiếu làm hàng →
         </button>
       </section>
     </>

@@ -179,8 +179,8 @@ export function DeliveryOpsCard({ orders, range, settings }) {
                 <p className="text-xs font-semibold text-slate-500">Theo vùng phí — đối chiếu phí thu với tiền dầu</p>
                 <ul className="mt-1.5 space-y-1 text-sm text-slate-600">
                   {data.byZone.map((z) => (
-                    <li key={z.zone} className="flex justify-between gap-2">
-                      <span className="min-w-0 truncate">{z.zone}</span>
+                    <li key={z.zone} className="flex flex-wrap justify-between gap-x-2">
+                      <span className="font-semibold text-slate-700">{z.zone}</span>
                       <span className="shrink-0">
                         thu <b className="text-slate-900">{formatMoney(z.shipping)}</b> · dầu ≈ {formatMoney(z.fuel)} · chênh{' '}
                         <b className={z.net >= 0 ? 'text-emerald-600' : 'text-red-500'}>{fmtSignedMoney(z.net)}</b>
@@ -195,8 +195,8 @@ export function DeliveryOpsCard({ orders, range, settings }) {
                 <p className="text-xs font-semibold text-slate-500">Theo đợt chạy — phí thu so với tiền dầu</p>
                 <ul className="mt-1.5 space-y-1 text-sm text-slate-600">
                   {data.runsDetail.map((r) => (
-                    <li key={r.saturday.toISOString()} className="flex justify-between gap-2">
-                      <span className="min-w-0 truncate">
+                    <li key={r.saturday.toISOString()} className="flex flex-wrap justify-between gap-x-2">
+                      <span>
                         Thứ 7 {String(r.saturday.getDate()).padStart(2, '0')}/{String(r.saturday.getMonth() + 1).padStart(2, '0')} · {r.orders} đơn ·{' '}
                         {r.km.toFixed(1).replace('.', ',')} km · {r.litres.toFixed(1).replace('.', ',')} L
                       </span>

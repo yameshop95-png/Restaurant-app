@@ -67,7 +67,10 @@ export default function ShippingZonesSettings({ settings, onUpdateSettings }) {
               <PlacesInput places={z.places} onChange={(places) => update(z.id, { places })} />
             </label>
             <button
-              onClick={() => save(zones.filter((x) => x.id !== z.id))}
+              onClick={() => {
+                if (!window.confirm(`Xoá vùng "${z.name || 'chưa đặt tên'}"? Đơn mới ở khu này sẽ không còn tự tính phí ship.`)) return;
+                save(zones.filter((x) => x.id !== z.id));
+              }}
               className="flex items-center gap-1 text-sm font-semibold text-red-600"
             >
               <Trash2 size={14} /> Xoá vùng
