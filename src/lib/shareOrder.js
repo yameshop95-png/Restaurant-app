@@ -70,7 +70,8 @@ export function routeText(plan, start, shopName, mapsApp) {
   ];
   const body = stops.map(({ order: o, index }) =>
     [
-      `${index}. ${when(o.deliverAt).slice(0, 5)} – #${o.number} ${o.customer.name}${o.customer.phone ? ` – ${o.customer.phone}` : ''}`,
+      // Đơn chưa hẹn giờ (thiếu deliverAt hoặc timeTbd): không in giờ giữ chỗ / "NaN:NaN"
+      `${index}. ${o.deliverAt && !o.timeTbd ? when(o.deliverAt).slice(0, 5) : 'chưa hẹn giờ'} – #${o.number} ${o.customer.name}${o.customer.phone ? ` – ${o.customer.phone}` : ''}`,
       `   ${o.customer.address}`,
       `   ${o.items.map(itemLine).join(', ')}`,
       o.note && `   Ghi chú: ${o.note}`,

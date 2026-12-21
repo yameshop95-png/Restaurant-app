@@ -1,11 +1,12 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AlarmClock, Banknote, Check, Clock, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
 import { deadlineOf, dueInfo, formatDue, isWindowedOrder } from '../lib/due';
 import { cachedGeocode, currentPosition, directionsUrl, geocode, routeSegments } from '../lib/geo';
 import { geoRecordFor, storedGeoOf } from '../lib/orderGeo';
 import { isShippedToday, PAYMENT_METHODS } from '../lib/orderStatus';
 import { mapsUrl, routeText, shareText } from '../lib/shareOrder';
-import { CROSS_HOUR, estimateRunMinutes, formatMinutes, planRoute, planRouteByArea, sideOf, SLOT_OPTIONS } from '../lib/route';
+import { estimateRunMinutes, formatMinutes, planRoute, planRouteByArea, sideOf, SLOT_OPTIONS } from '../lib/route';
+import { gpsAnchor, loadAnchor, loadStoredAnchor, resolveStart, stopAnchor, storeAnchor } from '../lib/routeStart';
 import { formatMoney, orderTotal, unpaidSummary } from '../lib/stats';
 
 // Bộ chọn cách trả khi bấm "Đã thu" — cùng PAYMENT_METHODS và cùng cách ghi
@@ -56,14 +57,20 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   // Đơn đang mở bộ chọn cách trả cho nút "Đã thu" (tại điểm dừng hoặc ở khối
   // "Đã giao hôm nay"); null = không đơn nào
   const [choosingPayId, setChoosingPayId] = useState(null);
-  const [start, setStart] = useState(null); // { lat, lng, label, kind: 'gps' | 'shop' }
+  // Mốc "xe đang ở đâu" gần nhất mà máy này biết chắc (GPS / điểm vừa giao / vừa
+  // chất hàng ở quán) — xem lib/routeStart. Lưu trên máy nên đổi tab không mất.
+  const [anchor, setAnchorState] = useState(loadStoredAnchor);
+  const setAnchor = (a) => {
+    setAnchorState(a);
+    storeAnchor(a);
+  };
   const [slotMinutes, setSlotMinutes] = useState(30);
   // B7 (PR #113-4, Paul chốt 06/12): màn lộ trình KHÔNG còn công tắc chọn cách
   // xếp — cách xếp đọc từ Cài đặt (settings.routeMode, mặc định 'area': theo
   // khu vực có ràng buộc khung giờ, thay mặc định "Theo giờ" của PR #112).
-  // 'area': bên Wodonga trước, ~10:00 mới qua Albury – Lavington, đơn gấp tính
-  // theo hạn chót (A5). 'time': ưu tiên khung giờ giao trước (chỉ khi chủ quán
-  // đổi trong Cài đặt).
+  // 'area': tối ưu "kịp giờ trước, ít km sau" — bên Wodonga trước, qua Albury –
+  // Lavington sau, chỉ qua sông sớm khi có đơn sắp tới hạn (lib/route). 'time':
+  // ưu tiên khung giờ giao trước (chỉ khi chủ quán đổi trong Cài đặt).
   const mode = settings?.routeMode === 'time' ? 'time' : 'area';
   const webOrdering = settings?.webOrdering ?? null;
   const homeSide = sideOf(settings?.shopAddress) ?? 'vic';
@@ -71,6 +78,46 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   // Tăng sau mỗi lần tra địa chỉ để đọc lại kết quả đã lưu
   const [geoVersion, setGeoVersion] = useState(0);
   const [shareMsg, setShareMsg] = useState(null);
+  // Điểm quán: chỉ đọc toạ độ đã tra sẵn trên máy, không gọi mạng ở đây
+  const shop = useMemo(() => {
+    if (!settings?.shopAddress) return null;
+    const hit = cachedGeocode(settings.shopAddress);
+    return hit && !hit.notFound ? { lat: hit.lat, lng: hit.lng, label: `Quán: ${settings.shopAddress}` } : null;
+    // geoVersion: đọc lại sau khi nút GPS vừa tra xong địa chỉ quán
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings?.shopAddress, geoVersion]);
+  // Máy chưa từng tra toạ độ quán: tra MỘT lần ở nền (kết quả lưu lại trên máy như
+  // mọi địa chỉ khác) để lộ trình có điểm xuất phát ngay cả khi chưa bấm nút GPS.
+  useEffect(() => {
+    const address = settings?.shopAddress;
+    if (!address || cachedGeocode(address) !== undefined) return undefined;
+    let alive = true;
+    geocode(address)
+      .then(() => alive && setGeoVersion((v) => v + 1))
+      .catch(() => {
+        // không có mạng: lần mở sau thử lại; lộ trình vẫn chạy được không cần điểm quán
+      });
+    return () => {
+      alive = false;
+    };
+  }, [settings?.shopAddress]);
+  // Điểm xuất phát = mốc gần nhất còn mới; không có thì điểm quán; không có nữa thì null
+  const start = useMemo(() => resolveStart(anchor, shop, now.getTime()), [anchor, shop, now]);
+  // Link chỉ đường: chỉ đặt điểm đi khi đó là vị trí GPS thật; còn lại để app bản
+  // đồ tự lấy vị trí hiện tại của máy (chính xác hơn mốc suy ra)
+  const linkStart = start?.kind === 'gps' ? start : null;
+  // Bấm "Đã mang đi" = đang chất hàng ở quán; bấm "Đã giao xong" / "Giao không
+  // được" ở một điểm = xe đang ở điểm đó. Ghi mốc để các điểm còn lại tính từ đúng chỗ.
+  // (Chưa biết toạ độ quán thì chỉ bỏ mốc "điểm vừa giao" của chuyến trước, giữ mốc GPS.)
+  const markLoaded = () => {
+    const a = loadAnchor(shop);
+    if (a) setAnchor(a);
+    else if (anchor?.kind === 'stop') setAnchor(null);
+  };
+  const markAtStop = (order, g) => {
+    const a = stopAnchor(order, g);
+    if (a) setAnchor(a);
+  };
 
   // Mọi đơn đang giao đều hiện, bất kể giờ giao thuộc ngày nào: đã bấm "Đã mang đi"
   // là đơn đã lên xe, phải thấy trong lộ trình để đi giao (ý Paul 21/11 — trước đây
@@ -126,10 +173,12 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   );
 
   const plan = useMemo(() => {
-    const base =
-      mode === 'area'
-        ? planRouteByArea(plannable, geo, start, now, { homeSide, webOrdering })
-        : planRoute(plannable, geo, start, now, slotMinutes, webOrdering);
+    // Chế độ khu vực: đơn chưa có giờ giao cũng nằm trong lộ trình (không có hạn
+    // chót, chèn vào chỗ tiện đường) thay vì dồn hết xuống cuối
+    if (mode === 'area') {
+      return planRouteByArea(active, geo, start, now, { homeSide, webOrdering, startAt: start?.at ?? null });
+    }
+    const base = planRoute(plannable, geo, start, now, slotMinutes, webOrdering);
     if (!noTime.length) return base;
     const firstIndex = base.slots.reduce((n, s) => n + s.stops.length, 0);
     const extra = {
@@ -138,7 +187,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
       stops: noTime.map((o, i) => ({ order: o, geo: geo.get(o.id) ?? null, distanceKm: null, index: firstIndex + i + 1 })),
     };
     return { slots: [...base.slots, extra], totalKm: base.totalKm };
-  }, [plannable, noTime, geo, start, now, slotMinutes, mode, homeSide, webOrdering]);
+  }, [active, plannable, noTime, geo, start, now, slotMinutes, mode, homeSide, webOrdering]);
   const stops = plan.slots.flatMap((s) => s.stops);
   const located = stops.filter((s) => s.geo);
 
@@ -146,20 +195,20 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   // điểm đầu tiên lấy điểm xuất phát (chưa có thì app bản đồ tự dùng vị trí hiện tại)
   const legOrigin = useMemo(() => {
     const map = new Map();
-    let prev = start;
+    let prev = linkStart;
     for (const s of stops) {
       if (!s.geo) continue;
       map.set(s.order.id, prev);
       prev = s.geo;
     }
     return map;
-  }, [stops, start]);
+  }, [stops, linkStart]);
 
   // Link lộ trình đầy đủ: chuyến dài hơn giới hạn điểm của một link thì chia thành
   // nhiều đoạn nối tiếp nhau (xem routeSegments ở lib/geo) để không điểm nào bị cắt.
   // from/to là khoảng điểm (theo thứ tự các điểm có toạ độ) mà đoạn đó phụ trách;
   // đoạn sau tính từ điểm cuối của đoạn trước vì đó là điểm bắt đầu của nó.
-  const segments = routeSegments(start, located.map((s) => s.geo));
+  const segments = routeSegments(linkStart, located.map((s) => s.geo));
   const segSpans = segments.map((seg, i) => {
     const before = segments.slice(0, i).reduce((n, s) => n + s.points.length, 0);
     return { ...seg, from: i === 0 ? 1 : before, to: before + seg.points.length };
@@ -184,7 +233,8 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
         `${err.message}. ${origin ? 'Đang tính từ địa chỉ quán.' : 'Bắt đầu từ đơn sớm nhất (nhập "Địa chỉ quán" trong Cài đặt app để có điểm xuất phát).'}`
       );
     }
-    setStart(origin);
+    // Lấy được GPS / điểm quán thì đó là mốc mới; không được thì giữ mốc đang có
+    if (origin) setAnchor(gpsAnchor(origin));
 
     const todo = active.filter(
       (o) => o.customer?.address && !storedGeoOf(o) && cachedGeocode(o.customer.address) === undefined,
@@ -206,7 +256,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
 
   const shareRoute = async () => {
     try {
-      const result = await shareText(routeText(plan, start, settings.shopName, settings.mapsApp));
+      const result = await shareText(routeText(plan, linkStart, settings.shopName, settings.mapsApp));
       if (result === 'copied') setShareMsg('Đã copy lộ trình, dán vào Zalo / Messenger cho shipper');
     } catch {
       setShareMsg('Không copy được, hãy thử lại');
@@ -352,6 +402,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   const takeAllReady = () => {
     if (!window.confirm(`Mang đi tất cả ${ready.length} đơn?`)) return;
     for (const o of ready) onSetStatus(o.id, 'delivering');
+    markLoaded();
   };
   const readySection = ready.length > 0 && (
     <section className="overflow-hidden rounded-3xl border border-emerald-200 bg-card shadow-sm">
@@ -387,7 +438,10 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
               </p>
             </div>
             <button
-              onClick={() => onSetStatus(order.id, 'delivering')}
+              onClick={() => {
+                onSetStatus(order.id, 'delivering');
+                markLoaded();
+              }}
               className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white active:bg-emerald-600"
             >
               <Truck size={14} /> Đã mang đi
@@ -441,12 +495,10 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
             trong Cài đặt (settings.routeMode). Ở đây chỉ ghi cách đang áp dụng. */}
         {mode === 'area' ? (
           <p className="text-sm text-slate-600">
-            Xếp <b>theo khu vực, có ràng buộc khung giờ</b> (đổi cách xếp trong Cài đặt): giao hết{' '}
-            <b>bên {homeSide === 'vic' ? 'Wodonga' : 'Albury'}</b> trước → khoảng{' '}
-            <b>{String(CROSS_HOUR).padStart(2, '0')}:00</b> mới qua sông giao{' '}
-            <b>{homeSide === 'vic' ? 'Albury – Lavington' : 'Wodonga'}</b>. Đơn bên kia sông có hạn chót trước{' '}
-            {String(CROSS_HOUR).padStart(2, '0')}:00 được chèn vào lúc vẫn kịp giờ (đơn web tính theo giờ cuối
-            khung giao). Trong mỗi bên: gần trước, xa sau.
+            Xếp <b>theo khu vực + giờ hẹn</b> (đổi cách xếp trong Cài đặt): giao hết{' '}
+            <b>bên {homeSide === 'vic' ? 'Wodonga' : 'Albury'}</b> rồi mới qua sông giao{' '}
+            <b>{homeSide === 'vic' ? 'Albury – Lavington' : 'Wodonga'}</b>, gần trước xa sau. Đơn nào sắp tới hạn thì
+            được đẩy lên trước cho kịp giờ, kể cả phải qua sông sớm. Giao xong điểm nào, app tự tính tiếp từ điểm đó.
           </p>
         ) : (
           <>
@@ -473,11 +525,18 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 py-3.5 font-semibold text-white active:bg-blue-600 disabled:opacity-60"
         >
           {working ? <Loader2 size={19} className="animate-spin" /> : <LocateFixed size={19} />}
-          {working ? state.text : start ? 'Cập nhật vị trí & sắp xếp lại' : 'Lấy vị trí GPS & sắp xếp'}
+          {working ? state.text : start && start.kind !== 'shop' ? 'Cập nhật vị trí & sắp xếp lại' : 'Lấy vị trí GPS & sắp xếp'}
         </button>
         {start && (
           <p className="flex items-center gap-2 text-sm text-slate-600">
-            {start.kind === 'shop' ? <Store size={15} /> : <LocateFixed size={15} />} Xuất phát: {start.label}
+            {start.kind === 'shop' ? <Store size={15} /> : start.kind === 'stop' ? <MapPin size={15} /> : <LocateFixed size={15} />}{' '}
+            {start.kind === 'stop' ? 'Tính tiếp từ' : 'Xuất phát:'} {start.label}
+          </p>
+        )}
+        {mode === 'area' && start && plan.lateCount > 0 && (
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700" data-route-late={plan.lateCount}>
+            Dự kiến {plan.lateCount} điểm tới trễ hơn giờ hẹn quá 10 phút (các điểm ghi “dự kiến trễ” bên dưới) — nên
+            gọi báo khách trước.
           </p>
         )}
         {unchecked.length > 0 && !working && (
@@ -556,7 +615,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
             {mode === 'area' ? <MapPin size={17} /> : <AlarmClock size={17} />} {slot.label}
           </h2>
           <ol className="divide-y divide-slate-100">
-            {slot.stops.map(({ order, geo: g, distanceKm, index }, i) => {
+            {slot.stops.map(({ order, geo: g, distanceKm, index, eta, lateMin, earlyMin }, i) => {
               const due = dueInfo(order, now, webOrdering);
               const newZone = g?.zone && slot.stops[i - 1]?.geo?.zone !== g.zone;
               return (
@@ -590,6 +649,23 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                           </span>
                         )}
                         {distanceKm != null && <span className="text-slate-500">~{distanceKm.toFixed(1)} km</span>}
+                        {/* Giờ dự kiến tới (chỉ khi biết điểm xuất phát): tính theo cùng công thức ước
+                            tính của app — 40 km/h, đường thật ≈ 1,4 × chim bay, 4 phút mỗi điểm */}
+                        {mode === 'area' && start && eta != null && (
+                          <span
+                            data-eta={order.id}
+                            className={lateMin != null && lateMin > 10 ? 'font-semibold text-red-600' : 'text-slate-500'}
+                          >
+                            tới ~{hhmm(eta)}
+                            {lateMin != null && lateMin > 10 ? ` · dự kiến trễ ~${lateMin} phút` : ''}
+                          </span>
+                        )}
+                        {/* Tới sớm hơn giờ khách hẹn trên 1 tiếng: không sai, nhưng nhắc gọi trước kẻo khách chưa có nhà */}
+                        {mode === 'area' && start && earlyMin != null && earlyMin > 60 && (
+                          <span data-early={order.id} className="text-amber-700">
+                            sớm hơn giờ hẹn ~{formatMinutes(earlyMin)} — nên gọi trước
+                          </span>
+                        )}
                       </p>
                       {order.customer.address ? (
                         <a
@@ -648,7 +724,10 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                       </>
                     )}
                     <button
-                      onClick={() => onSetStatus(order.id, 'shipped')}
+                      onClick={() => {
+                        onSetStatus(order.id, 'shipped');
+                        markAtStop(order, g);
+                      }}
                       className="order-last flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-blue-500 px-3 py-1.5 text-sm font-semibold text-white active:bg-blue-600"
                     >
                       <Check size={14} /> Đã giao xong
@@ -668,10 +747,11 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                       <PayChooser order={order} onSetPaid={onSetPaid} onClose={() => setChoosingPayId(null)} />
                     )}
                     <button
-                      onClick={() =>
-                        window.confirm(`Đơn #${order.number} giao không được (khách vắng, sai địa chỉ…)?`) &&
-                        onSetStatus(order.id, 'failed')
-                      }
+                      onClick={() => {
+                        if (!window.confirm(`Đơn #${order.number} giao không được (khách vắng, sai địa chỉ…)?`)) return;
+                        onSetStatus(order.id, 'failed');
+                        markAtStop(order, g);
+                      }}
                       className="flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1.5 text-sm font-semibold text-red-700 active:bg-red-100"
                     >
                       <X size={14} /> Giao không được
