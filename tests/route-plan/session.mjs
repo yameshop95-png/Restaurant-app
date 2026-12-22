@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { planRouteByArea, ROAD_FACTOR, AVG_SPEED_KMH, MINUTES_PER_STOP } from '../../src/lib/route';
-import { distanceKm } from '../../src/lib/geo';
+import { directionsUrl, distanceKm } from '../../src/lib/geo';
 import { ANCHOR_MAX_AGE_MS, gpsAnchor, liveAnchor, loadAnchor, resolveStart, stopAnchor } from '../../src/lib/routeStart';
 import { makeDay, rng, SHOP } from './world.mjs';
 import { runBacktest } from './sim.mjs';
@@ -212,6 +212,16 @@ console.log('\n7. Khoá nguồn');
   check('RoutePlanner: bấm "Đã mang đi" ghi mốc ở quán', (rp.match(/markLoaded\(\);/g) ?? []).length === 2);
   check('RoutePlanner: lộ trình khu vực nhận cả đơn chưa hẹn giờ + startAt', rp.includes("planRouteByArea(active, geo, start, now, { homeSide, webOrdering, startAt: start?.at ?? null })"));
   check('RoutePlanner: hiện giờ dự kiến tới và cảnh báo trễ', rp.includes('data-eta={order.id}') && rp.includes('data-route-late={plan.lateCount}'));
+  // Paul 22/12: bấm vào đơn nào chỉ mở riêng địa chỉ của đơn đó; cả lộ trình chỉ MỘT nút
+  check('RoutePlanner: nút chỉ đường của từng đơn chỉ có đích là điểm đó (không gắn điểm trước / điểm khác)', rp.includes('href={directionsUrl(null, [g], mapsApp)}') && !rp.includes('legOrigin'));
+  check('RoutePlanner: mỗi đơn đúng một nút chỉ đường', (rp.match(/data-stop-directions=/g) ?? []).length === 1);
+  check('RoutePlanner: cả lộ trình một nút, theo ứng dụng bản đồ ở Cài đặt', (rp.match(/directionsUrl\(seg\.origin, seg\.points, /g) ?? []).length === 1 && rp.includes('directionsUrl(seg.origin, seg.points, mapsApp)') && !rp.includes('hoặc mở'));
+  {
+    const one = new URL(directionsUrl(null, [P.alb1], 'apple'));
+    const g1 = new URL(directionsUrl(null, [P.alb1], 'google'));
+    check('link chỉ đường một đơn (Apple): chỉ có destination, không source / waypoint', one.searchParams.get('destination') === `${P.alb1.lat},${P.alb1.lng}` && !one.searchParams.has('source') && !one.searchParams.has('waypoint'));
+    check('link chỉ đường một đơn (Google): chỉ có destination, không origin / waypoints', g1.searchParams.get('destination') === `${P.alb1.lat},${P.alb1.lng}` && !g1.searchParams.has('origin') && !g1.searchParams.has('waypoints'));
+  }
   const ops = read('src/lib/opsReport.js');
   check('opsReport: đợt cũ xếp từ giờ xuất phát danh nghĩa, không phải "bây giờ"', ops.includes('Math.min(...timed) - 10 * 60000') && ops.includes('runPlan(runOrders, geo, start, now, homeSide, webOrdering)'));
 }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlarmClock, Banknote, Check, Clock, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
 import { deadlineOf, dueInfo, formatDue, isWindowedOrder } from '../lib/due';
 import { cachedGeocode, currentPosition, directionsUrl, geocode, routeSegments } from '../lib/geo';
@@ -191,18 +191,9 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   const stops = plan.slots.flatMap((s) => s.stops);
   const located = stops.filter((s) => s.geo);
 
-  // Điểm bắt đầu của từng chặng chỉ đường: điểm có toạ độ ngay trước đó trong lộ trình;
-  // điểm đầu tiên lấy điểm xuất phát (chưa có thì app bản đồ tự dùng vị trí hiện tại)
-  const legOrigin = useMemo(() => {
-    const map = new Map();
-    let prev = linkStart;
-    for (const s of stops) {
-      if (!s.geo) continue;
-      map.set(s.order.id, prev);
-      prev = s.geo;
-    }
-    return map;
-  }, [stops, linkStart]);
+  // Ứng dụng bản đồ chọn ở Cài đặt app › Ứng dụng bản đồ (iPhone / iPad mặc định Apple Maps)
+  const mapsApp = settings.mapsApp === 'google' ? 'google' : 'apple';
+  const mapsName = mapsApp === 'google' ? 'Google Maps' : 'Apple Maps';
 
   // Link lộ trình đầy đủ: chuyến dài hơn giới hạn điểm của một link thì chia thành
   // nhiều đoạn nối tiếp nhau (xem routeSegments ở lib/geo) để không điểm nào bị cắt.
@@ -551,32 +542,22 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
         ))}
         {segments.length > 0 && (
           <>
-            {/* Mặc định mở Apple Maps; Google Maps là lựa chọn phụ. Chuyến dài hơn
-                giới hạn của một link thì mỗi đoạn một cặp nút như dưới đây. */}
+            {/* MỘT nút mở cả lộ trình, bằng ứng dụng bản đồ chọn ở Cài đặt (Paul 22/12). Chỉ khi
+                chuyến dài hơn giới hạn điểm của một link mới phải chia mỗi đoạn một nút. */}
             {segSpans.map((seg, i) => (
-              <Fragment key={i}>
-                <a
-                  href={directionsUrl(seg.origin, seg.points, 'apple')}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-blue-500 py-3 font-semibold text-blue-600 active:bg-blue-50"
-                >
-                  <Navigation size={18} />
-                  {segments.length > 1
-                    ? `Mở lộ trình đoạn ${i + 1} trên Apple Maps (điểm ${seg.from}–${seg.to})`
-                    : 'Mở lộ trình trên Apple Maps'}
-                </a>
-                <a
-                  href={directionsUrl(seg.origin, seg.points, 'google')}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block text-center text-sm font-semibold text-slate-500 underline-offset-2 active:underline"
-                >
-                  {segments.length > 1
-                    ? `hoặc mở đoạn ${i + 1} bằng Google Maps (điểm ${seg.from}–${seg.to})`
-                    : 'hoặc mở lộ trình bằng Google Maps'}
-                </a>
-              </Fragment>
+              <a
+                key={i}
+                data-route-open={i}
+                href={directionsUrl(seg.origin, seg.points, mapsApp)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-blue-500 py-3 font-semibold text-blue-600 active:bg-blue-50"
+              >
+                <Navigation size={18} />
+                {segments.length > 1
+                  ? `Mở lộ trình đoạn ${i + 1} trên ${mapsName} (điểm ${seg.from}–${seg.to})`
+                  : `Mở cả lộ trình trên ${mapsName}`}
+              </a>
             ))}
           </>
         )}
@@ -701,27 +682,19 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                         <Phone size={14} /> Gọi
                       </a>
                     )}
+                    {/* Chỉ mở RIÊNG địa chỉ của đơn này: đích là điểm này, điểm đi là vị trí hiện tại
+                        của máy (không gắn điểm trước đó, không gắn điểm nào khác của lộ trình).
+                        Bản cũ nối "điểm trước → điểm này" nên bấm đơn nào cũng ra một đoạn lộ trình. */}
                     {g && (
-                      <>
-                        {/* Chỉ đường từng chặng (điểm trước → điểm này) để không dính giới hạn 10 điểm của link cả lộ trình.
-                            Mặc định Apple Maps, Google Maps là phụ */}
-                        <a
-                          href={directionsUrl(legOrigin.get(order.id) ?? null, [g], 'apple')}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex min-h-11 items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 active:bg-blue-100"
-                        >
-                          <Navigation size={14} /> Chỉ đường (Apple Maps)
-                        </a>
-                        <a
-                          href={directionsUrl(legOrigin.get(order.id) ?? null, [g], 'google')}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex min-h-11 items-center text-sm font-semibold text-slate-500 underline-offset-2 active:underline"
-                        >
-                          Google Maps
-                        </a>
-                      </>
+                      <a
+                        data-stop-directions={order.id}
+                        href={directionsUrl(null, [g], mapsApp)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex min-h-11 items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 active:bg-blue-100"
+                      >
+                        <Navigation size={14} /> Chỉ đường tới đây
+                      </a>
                     )}
                     <button
                       onClick={() => {
