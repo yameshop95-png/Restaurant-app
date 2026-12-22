@@ -2,7 +2,7 @@
 
 > File này do **James** (trợ lý của Paul trên Muse) duy trì trong repo để **Claude** nắm được
 > những gì James đã làm, quyết định nào đã chốt, và việc gì còn mở — tránh làm trùng hoặc mâu thuẫn nhau.
-> Cập nhật lần cuối: 22/12/2026 (sau PR #139; Paul chốt khung giờ giao là hạn chót, giao sớm được)
+> Cập nhật lần cuối: 22/12/2026 (sau PR #140 — Đơn ship mở riêng địa chỉ từng đơn, một nút cả lộ trình)
 > Quy ước chung: kiểm tra main mới nhất trước khi làm (hai bên làm song song);
 > thay đổi của James đi qua PR nháp (build + test đạt), **báo Paul trước; Paul OK mới merge** — Paul đã
 > chốt lại quy ước này tối 21/11 (câu "tự merge luôn" cùng tối đã được anh rút lại, đừng dùng).
@@ -82,6 +82,7 @@
 | #137 | **Ô "Tổng 4 tuần" trắng trên trắng ở giao diện tối** (Paul 20/12): `WeeklyCollectionCard` đổi nền `bg-slate-900` (giao diện tối đảo thành gần trắng) sang `bg-orange-500 text-white`, đúng ở cả hai giao diện | `3298797` |
 | #138 | **Lõi xếp đơn ship: "kịp giờ trước, ít km sau" cho MỌI đơn** (Paul 21/12). `src/lib/route.js` `planRouteByArea` viết lại: chi phí = phút lái + phạt trễ (`GRACE_MIN` 10 phút, phạt lồi), 3 thứ tự khởi đầu + or-opt + 2-opt, tất định; **bỏ `CROSS_HOUR` và luật "đơn bên kia sông hẹn trước 10:00 là đơn gấp"** (mục 24/11 bên dưới đã cũ). Đơn chưa hẹn giờ được chèn chỗ tiện đường. Mỗi điểm dừng trả thêm `eta`, `lateMin`, `earlyMin`; plan trả `lateCount`. `src/lib/routeStart.js` (mới): mốc xuất phát lưu trên máy (`restaurant-app.routeStart`, hết hạn 90 phút) — GPS, điểm vừa bấm "Đã giao xong"/"Giao không được", hoặc quán khi bấm "Đã mang đi"; không còn mất khi đổi tab. `RoutePlanner` hiện giờ dự kiến tới, cảnh báo trễ, nhắc gọi khách khi tới sớm hơn 1 tiếng. `opsReport.runPlan`: đợt cũ xếp từ giờ xuất phát danh nghĩa + nhớ kết quả → **km/tiền dầu ước tính trong Báo cáo đổi so với trước**. `planRoute` (chế độ theo giờ, `batches.js`) không đụng. Test `test:routeplan` 47/47; backtest chạy lại được `npm run backtest:route` (bản cũ đóng băng ở `tests/route-plan/legacy-route.mjs`, đừng sửa): 49,6 km/chuyến so với 57,3; đơn trễ >10 phút 1,4% so với 7,8% — dữ liệu MÔ PHỎNG. Chưa thử GPS trên iPhone thật | `c5188fd` |
 | #139 | **Sửa lỗi từ đợt soát UI toàn app** (Paul 21/12): luật CSS chung trong `staff-motion.css` cho `text-white` trên nền `bg-slate-900` ở giao diện tối (ô chú thích biểu đồ, nút đang chọn "Nhịp tuần", nút "Đóng" đơn sổ giấy); thanh menu dưới ≤430px chữ 12px + ô rộng theo nhãn; giờ giao ở "Nấu xong, chờ mang đi" không bị cắt; tên vùng phí ở Báo cáo › Giao hàng không bị cắt; "Xoá vùng" và "Bỏ logo" có hỏi lại; nút loại đơn không chọn dùng `bg-card`. Còn để Paul quyết: vùng chạm <44px (link SĐT/địa chỉ trên thẻ đơn), tương phản nút cam chữ trắng, nút nổi "Tạo đơn" che nút thẻ đơn | `b2efe15` |
+| #140 | **Đơn ship: bấm đơn nào chỉ mở riêng địa chỉ đơn đó; cả lộ trình một nút** (Paul 22/12 — bấm địa chỉ nào cũng "dính lộ trình"): `RoutePlanner` bỏ `legOrigin` (chỉ đường từng chặng điểm trước → điểm này). Mỗi đơn một nút "Chỉ đường tới đây" = `directionsUrl(null, [g], mapsApp)` (chỉ có đích, app bản đồ lấy vị trí hiện tại); bỏ link Google Maps phụ. Cả lộ trình một nút theo `settings.mapsApp` (chuyến >10 điểm vẫn chia đoạn). `test:routeplan` 52/52. Chưa thử trên Apple Maps thật | `cd03144` |
 | #123 | **Thực đơn website: một danh sách duy nhất, xếp theo bán chạy** (Paul yêu cầu 08/12): Menu.jsx bỏ chia nhóm CATEGORIES (bỏ thanh chọn nhóm + tiêu đề từng mục); thứ tự do `menuDisplayOrder` + `MENU_DISPLAY_ORDER` trong site/lib.js — còn hàng lên trước, trong mỗi nhóm còn/hết theo tổng số lượng đã bán thật (gồm sổ giấy, chốt 08/12: Bánh cuốn 445,5 → Giò Lụa 371,5 → Chả Bì 218 → Bánh Giò 212 → Mọc Giò Sống 192 → Giò Thủ 100 → Bò Viên 99 → Chả Chiên 83 → Lạp Xưởng 72,5; Tàu Hũ 200 đứng đầu nhóm đang tắt bán); **Bánh Ướt (65,5) ghim ngay sau Bánh cuốn** + thêm nội dung riêng trong dishes.js (id khớp thực đơn app, photo: null — chưa có ảnh thật) nên có trang /order/menu/banh-uot. Chỉ trang Thực đơn đổi; seo.js hasMenuSection giữ nguyên. test:menusort 16/16; build PASS 29 trang; 31/31 suite PASS; bundle live khớp (order `order-BijHIv-X.js`, staff `main-DjNxcIBO.js`) | `9b97860` |
 | #134 | **Danh bạ: lưu khách cả khi không có SĐT** (Paul duyệt gộp sau giờ chốt đơn 18/12/2026): luật cũ trong `src/App.jsx` chỉ lưu khách có SĐT nên khách không SĐT không hiện khi gõ tên tạo đơn; 37 khách thiếu đã bổ sung dữ liệu riêng. Bỏ điều kiện SĐT khi tạo/sửa đơn, khách không SĐT nhận diện theo tên đã chuẩn hoá. test:pr6 58/58; build PASS + 34/34 suite PASS sau gộp | `a05ec58` |
 
@@ -156,8 +157,9 @@
   `PREVIOUS_STATUS` giữ `shipped: 'done'` cho đơn đến lấy; OrdersPage tự phân biệt theo loại đơn
   (đơn giao: shipped quay về `delivering`). `RoutePlanner` chạy trên **mọi** đơn `delivering`
   (bộ lọc "deliverAt hôm nay hoặc sớm hơn" đã bị **PR #59 bỏ hẳn** — ghi chú cũ ở đây đã stale, D-k/PR 6);
-  thiếu `deliverAt` hiện ở nhóm cuối "Chưa có giờ giao" — không bao giờ giấu đơn đang trên xe. Chỉ đường **từng chặng**,
-  mặc định **Apple Maps**, Google Maps là phụ; nút "Gửi lộ trình cho shipper" giữ nguyên.
+  thiếu `deliverAt` hiện ở nhóm cuối "Chưa có giờ giao" — không bao giờ giấu đơn đang trên xe. Nút chỉ đường của mỗi đơn
+  chỉ mở **riêng địa chỉ đơn đó** (không nối điểm trước), cả lộ trình **một nút**, cùng theo ứng dụng bản đồ ở Cài đặt
+  (Paul đổi 22/12, PR #140 — bản "chỉ đường từng chặng, Apple mặc định / Google phụ" của PR #52 đã bỏ); nút "Gửi lộ trình cho shipper" giữ nguyên.
   Hàng chờ nấu gộp chung đơn giao + đến lấy (bộ lọc "Chờ nấu": `pending` + đã xác nhận — web có
   `confirmedAt`, đơn tại quán mặc định xác nhận; riêng view này gộp cả hai loại đơn).
   **Hai trạm TÁCH HẲN nhau** (Paul chốt bổ sung 21/11, PR #54): "Chờ xử lý" chỉ còn đơn CHƯA xác nhận
