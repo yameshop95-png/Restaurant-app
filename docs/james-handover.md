@@ -2,7 +2,7 @@
 
 > File này do **James** (trợ lý của Paul trên Muse) duy trì trong repo để **Claude** nắm được
 > những gì James đã làm, quyết định nào đã chốt, và việc gì còn mở — tránh làm trùng hoặc mâu thuẫn nhau.
-> Cập nhật lần cuối: 21/12/2026 (sau PR #139 — lõi xếp đơn ship mới #138 + sửa lỗi soát UI)
+> Cập nhật lần cuối: 22/12/2026 (sau PR #139; Paul chốt khung giờ giao là hạn chót, giao sớm được)
 > Quy ước chung: kiểm tra main mới nhất trước khi làm (hai bên làm song song);
 > thay đổi của James đi qua PR nháp (build + test đạt), **báo Paul trước; Paul OK mới merge** — Paul đã
 > chốt lại quy ước này tối 21/11 (câu "tự merge luôn" cùng tối đã được anh rút lại, đừng dùng).
@@ -94,6 +94,8 @@
   Nội dung đã hoà, kiểm chứng (build + test:donut 23/23 + mọi suite) và merge qua **PR #50**. Đừng mở lại PR #49.
 
 ## 3. Quyết định thiết kế hiện hành (đừng làm ngược lại)
+
+- **Khung giờ giao là HẠN CHÓT, giao sớm hơn giờ hẹn là được** (Paul chốt 22/12/2026, sau PR #138): `planRouteByArea` chỉ phạt trễ (quá `deadlineOf` + 10 phút), KHÔNG phạt tới sớm và không cho xe chờ tới đầu khung. Đừng thêm phạt tới sớm / thời gian chờ vào lõi xếp lộ trình. Dòng "sớm hơn giờ hẹn … — nên gọi trước" trên màn Đơn ship (tới sớm hơn 1 tiếng) chỉ là lời nhắc, không đổi thứ tự.
 
 - **Chốt ca = tiền thật thu hôm nay (theo `paidAt`), CHIA theo tuần bán của đơn** (issue #121, Paul chốt 08/12): tổng ngày giữ nguyên để khớp két; phần tiền của đơn bán trước tuần này hiện riêng ở khối "Thu nợ tuần trước". **Không** tách 2 biểu đồ, **không** bỏ tiền nợ khỏi tổng Chốt ca. Tổng tuần / Báo cáo / Công nợ vẫn theo `saleDate`.
 
