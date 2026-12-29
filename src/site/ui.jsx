@@ -183,7 +183,7 @@ export function Nav() {
   const item = (to, label, active) => (
     <Link
       to={to}
-      className={`shrink-0 border-b-2 py-2.5 text-[15px] sm:text-base ${
+      className={`shrink-0 border-b-2 py-2.5 text-[15px] max-[384px]:text-sm sm:text-base ${
         active ? 'border-blue-500 font-semibold text-blue-500' : 'border-transparent text-ink hover:text-blue-500'
       }`}
     >
@@ -221,7 +221,7 @@ export function Nav() {
           )}
         </div>
       </div>
-      <nav className="mx-auto flex h-11 max-w-6xl items-center gap-5 overflow-x-auto px-4 sm:gap-10 sm:px-6">
+      <nav className="mx-auto flex h-11 max-w-6xl items-center gap-2.5 overflow-x-auto px-4 max-[384px]:px-3 max-[339px]:gap-1 min-[385px]:gap-3.5 min-[424px]:gap-5 sm:gap-10 sm:px-6">
         {item(path('/menu'), t.nav.menu, route.name === 'menu' || route.name === 'dish')}
         {item(
           path('/#delivery'),
@@ -236,7 +236,7 @@ export function Nav() {
         {route.name !== 'checkout' && (
           <Link
             to={path('/checkout')}
-            className="btn btn-accent my-1.5 ml-auto shrink-0 px-4 py-2 text-[15px] shadow-none sm:hidden"
+            className="btn btn-accent my-1.5 ml-auto shrink-0 px-3 py-2 text-sm shadow-none min-[424px]:px-4 min-[424px]:text-[15px] sm:hidden"
           >
             {t.nav.order}
           </Link>
