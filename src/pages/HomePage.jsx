@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, ChevronRight, Loader2, Send } from 'lucide-react';
+import { AlarmClock, Archive, ChevronRight, Loader2, Send } from 'lucide-react';
 import { NAV_ITEMS } from '../components/navigation';
 import ForecastCard from '../components/ForecastCard';
 import WeeklyCollectionCard from '../components/WeeklyCollectionCard';
@@ -48,22 +48,22 @@ function BackupReminder({ lastBackupAt, onBackupNow }) {
   };
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-card px-5 py-5 text-slate-800">
-      <p className="flex items-center gap-2 font-bold">
-        <Archive size={18} className="shrink-0" />
-        {days == null ? 'Chưa sao lưu dữ liệu lần nào' : `Đã ${days} ngày chưa sao lưu dữ liệu`}
-      </p>
-      <p className="mt-1 text-base leading-relaxed">
-        Dữ liệu đã lưu trên máy chủ, nhưng vẫn nên giữ 1 file Excel dự phòng trong Drive / Zalo phòng khi có sự cố.
-      </p>
-      <button
-        onClick={backup}
-        disabled={busy}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 py-3 font-semibold text-white active:bg-blue-600 disabled:opacity-60"
-      >
-        {busy ? <Loader2 size={18} className="animate-spin" /> : <Archive size={18} />} Sao lưu ngay
-      </button>
-      {error && <p className="mt-2 text-sm font-semibold text-red-700">{error}</p>}
+    <section className="rounded-3xl border border-slate-200 bg-card py-2 pl-4 pr-2 text-slate-800">
+      <div className="flex items-center gap-3">
+        <Archive size={18} className="shrink-0 text-slate-500" />
+        <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">
+          {days == null ? 'Chưa sao lưu dữ liệu lần nào' : `Đã ${days} ngày chưa sao lưu dữ liệu`}
+          <span className="block text-xs font-normal text-slate-500">Giữ 1 file Excel dự phòng trong Drive / Zalo</span>
+        </p>
+        <button
+          onClick={backup}
+          disabled={busy}
+          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-slate-100 px-3 text-sm font-semibold text-slate-800 active:bg-slate-200 disabled:opacity-60"
+        >
+          {busy && <Loader2 size={16} className="animate-spin" />} Sao lưu
+        </button>
+      </div>
+      {error && <p className="mt-2 pb-2 text-sm font-semibold text-red-700">{error}</p>}
     </section>
   );
 }
@@ -368,23 +368,41 @@ function WeekMoneyDonut({ stats }) {
   );
 }
 
-function DashTile({ item, value, note, tone = 'normal', onOpen }) {
+// Ba việc trong ngày (Đơn hàng, Chờ nấu, Đơn ship): số to, đọc được từ xa
+function WorkTile({ item, count, unit, onOpen }) {
   const Icon = item.icon;
-  const valueColor = tone === 'alert' ? 'text-red-600' : tone === 'warn' ? 'text-amber-500' : tone === 'good' ? 'text-emerald-600' : 'text-slate-900';
   return (
     <button
       type="button"
       onClick={() => onOpen(item.id)}
-      className="staff-press group flex min-h-[6.75rem] flex-col justify-between gap-3 rounded-3xl border border-slate-200 bg-card p-4 text-left shadow-sm"
+      className="staff-press flex min-h-[7.5rem] flex-col justify-between gap-3 rounded-3xl border border-slate-200 bg-card p-3 text-left shadow-sm sm:p-5"
     >
-      <span className="flex items-center gap-2 text-sm font-medium text-slate-500">
-        <Icon size={20} strokeWidth={2} className="shrink-0 text-slate-600" aria-hidden="true" />
-        <span className="min-w-0 flex-1 leading-tight">{item.label}</span>
-        <ChevronRight size={16} className="shrink-0 opacity-40 transition group-hover:translate-x-[3px] group-hover:opacity-100" aria-hidden="true" />
+      <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-600">
+        <Icon size={18} className="shrink-0" aria-hidden="true" />
+        <span className="whitespace-nowrap">{item.label}</span>
       </span>
-      <span className="block">
-        {value != null && <span className={`block text-lg font-bold leading-tight tracking-tight sm:text-xl ${valueColor}`}>{value}</span>}
-        {note && <span className="mt-0.5 block text-xs text-slate-500">{note}</span>}
+      <span>
+        <span className={`block text-4xl font-bold leading-none tabular-nums tracking-tight ${count > 0 ? 'text-slate-900' : 'text-slate-400'}`}>{count}</span>
+        <span className="mt-1.5 block text-xs text-slate-500">{unit}</span>
+      </span>
+    </button>
+  );
+}
+
+// Các mục còn lại: một hàng gọn, không có ô trống
+function DashTile({ item, value, note, tone = 'normal', onOpen }) {
+  const Icon = item.icon;
+  const valueColor = tone === 'warn' ? 'text-amber-700' : tone === 'good' ? 'text-emerald-600' : 'text-slate-500';
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item.id)}
+      className="staff-press flex min-h-[4rem] items-center gap-3 rounded-3xl border border-slate-200 bg-card px-3.5 py-2.5 text-left shadow-sm"
+    >
+      <Icon size={20} className="shrink-0 text-slate-600" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold leading-tight text-slate-900">{item.label}</span>
+        <span className={`mt-0.5 block text-xs leading-tight ${value != null ? `font-semibold ${valueColor}` : 'text-slate-500'}`}>{value ?? note}</span>
       </span>
     </button>
   );
@@ -404,34 +422,54 @@ function DashTiles({ orders, counts, customers, menu, settings, now, isOwner, we
   const webOn = settings.webOrdering?.enabled !== false;
 
   const info = {
-    orders: {
-      // D-a (audit 06/12): số ở ô này phải bằng badge Đơn hàng = hộp thư đến (inboxAll),
-      // không phải mọi đơn pending — trước đây hai số lệch nhau (S5). Chỉ đổi SỐ, giữ bố cục.
-      value: `${pending.inboxAll ?? pending.pendingAll} đơn chờ`,
-      note: overdue ? `${overdue} đơn đã trễ giờ` : dueSoon.length ? `${dueSoon.length} đơn tới giờ trong 1 giờ` : `${pending.inboxPickup ?? pending.pendingPickup} đến lấy · ${pending.inboxDelivery ?? pending.pendingDelivery} giao${pending.pickupReady ? ` · ${pending.pickupReady} chờ lấy` : ''}`,
-      tone: overdue ? 'alert' : dueSoon.length ? 'warn' : 'normal',
-    },
-    cooking: { value: `${pending.cookingCount ?? 0} đơn chờ nấu`, note: 'Đã xác nhận, đang chờ bếp nấu' },
-    // D-a: bằng badge Đơn ship = đơn cần shipper xử lý ngay (deliveryAction)
-    delivery: { value: `${pending.deliveryAction ?? pending.pendingDelivery} đơn chờ giao`, note: 'Lộ trình và đơn ship' },
-    activity: { value: null, note: 'Khách đang xem website' },
+    prep: { value: null, note: 'Món cần làm' },
+    activity: { value: null, note: 'Ai đang xem web' },
     customers: { value: `${(customers ?? []).length} khách`, note: 'Danh bạ khách hàng' },
     menu: {
-      value: `${menuList.length} món`,
-      note: soldOut ? `${soldOut} món đang hết` : 'Tất cả đang còn',
+      value: soldOut ? `${soldOut} món đang hết` : `${menuList.length} món đang bán`,
       tone: soldOut ? 'warn' : 'normal',
     },
-    report: { value: formatMoney(weekRevenue), note: 'Doanh thu tuần này', tone: 'good' },
-    inventory: { value: null, note: 'Kho, nhập hàng, chi phí' },
+    report: { value: `${formatMoney(weekRevenue)} tuần này`, tone: 'good' },
+    inventory: { value: null, note: 'Hàng và chi phí' },
     settings: { value: webOn ? 'Web đang mở' : 'Web tạm tắt', note: 'Giờ nhận đơn, nhân viên, máy in', tone: webOn ? 'good' : 'warn' },
   };
 
+  // D-a (audit 06/12): số ở ba ô này phải bằng badge ở thanh menu (inboxAll / cookingCount /
+  // deliveryAction), không phải mọi đơn pending — trước đây hai số lệch nhau (S5).
+  const work = {
+    orders: {
+      count: pending.inboxAll ?? pending.pendingAll,
+      unit: `${(pending.inboxAll ?? pending.pendingAll) > 0 ? `${pending.inboxPickup ?? pending.pendingPickup} lấy · ${pending.inboxDelivery ?? pending.pendingDelivery} giao` : 'chờ xử lý'}${pending.pickupReady ? ` · ${pending.pickupReady} chờ lấy` : ''}`,
+    },
+    cooking: { count: pending.cookingCount ?? 0, unit: 'chờ nấu' },
+    delivery: { count: pending.deliveryAction ?? pending.pendingDelivery, unit: 'chờ giao' },
+  };
+  const dueNote = overdue ? `${overdue} đơn đã trễ giờ` : `${dueSoon.length} đơn tới giờ trong 1 giờ`;
+
   const items = NAV_ITEMS.filter((it) => it.id !== 'home' && (isOwner || !it.ownerOnly));
   return (
-    <nav aria-label="Các mục chính" className="staff-stagger grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-6 xl:grid-cols-4">
-      {items.map((it) => (
-        <DashTile key={it.id} item={it} {...(info[it.id] ?? {})} onOpen={onNavigate} />
-      ))}
+    <nav aria-label="Các mục chính" className="space-y-3">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+        {items.filter((it) => work[it.id]).map((it) => (
+          <WorkTile key={it.id} item={it} {...work[it.id]} onOpen={onNavigate} />
+        ))}
+      </div>
+      {(overdue > 0 || dueSoon.length > 0) && (
+        <button
+          type="button"
+          onClick={() => onNavigate('orders')}
+          className={`flex min-h-11 w-full items-center gap-2 rounded-2xl px-4 py-2 text-left text-sm font-semibold ${overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}
+        >
+          <AlarmClock size={17} className="shrink-0" aria-hidden="true" />
+          <span className="flex-1">{dueNote}</span>
+          <ChevronRight size={16} className="shrink-0 opacity-60" aria-hidden="true" />
+        </button>
+      )}
+      <div className="grid grid-cols-2 gap-2.5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-4 sm:gap-4">
+        {items.filter((it) => !work[it.id]).map((it) => (
+          <DashTile key={it.id} item={it} {...(info[it.id] ?? {})} onOpen={onNavigate} />
+        ))}
+      </div>
     </nav>
   );
 }
@@ -449,26 +487,20 @@ export default function HomePage({ orders, now, settings, isOwner, isManager, on
     // Điện thoại / máy tính thường: một cột. Màn hình rộng (xl): hai cột, trái là tổng tiền, phải là món bán trong tuần.
     <div className="mx-auto max-w-2xl space-y-6 xl:grid xl:max-w-6xl xl:grid-cols-2 xl:items-start xl:gap-8 xl:space-y-0">
       {/* Hàng trên cùng (trải hết bề ngang): nhắc sao lưu, tên quán, các ô bảng điều khiển */}
-      <div className="space-y-6 xl:col-span-2">
-      <div className="staff-stagger space-y-6">
-      {isOwner && needsBackup(orders, settings.lastBackupAt, now) && (
-        <BackupReminder lastBackupAt={settings.lastBackupAt} onBackupNow={onBackupNow} />
-      )}
-
+      <div className="space-y-4 xl:col-span-2">
       {/* Logo + tên quán (logo riêng tải ở Cài đặt app, không có thì dùng logo mặc định) */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         <img
           src={settings.logo || '/logo-round.svg'}
           alt=""
-          className="h-20 w-20 shrink-0 rounded-full object-cover sm:h-24 sm:w-24"
+          className="h-12 w-12 shrink-0 rounded-full object-cover sm:h-14 sm:w-14"
         />
         <div className="min-w-0">
-          <p className="truncate text-xl font-bold text-slate-900 sm:text-2xl">{settings.shopName || 'Quán của bạn'}</p>
+          <p className="text-lg font-bold leading-tight text-slate-900 sm:text-2xl">{settings.shopName || 'Quán của bạn'}</p>
           <p className="text-sm text-slate-500">
             <span className="capitalize">{formatDay(now)}</span>, {formatDate(now)}
           </p>
         </div>
-      </div>
       </div>
 
       <DashTiles
@@ -482,6 +514,9 @@ export default function HomePage({ orders, now, settings, isOwner, isManager, on
         weekRevenue={stats.weekRevenue}
         onNavigate={onNavigate}
       />
+      {isOwner && needsBackup(orders, settings.lastBackupAt, now) && (
+        <BackupReminder lastBackupAt={settings.lastBackupAt} onBackupNow={onBackupNow} />
+      )}
       </div>
 
       <div className="staff-stagger space-y-6">

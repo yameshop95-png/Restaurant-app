@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, Banknote, Check, Clock, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
+import { AlarmClock, Banknote, Check, Loader2, LocateFixed, MapPin, Navigation, Phone, Route, Send, Store, Truck, X } from 'lucide-react';
 import { deadlineOf, dueInfo, formatDue, isWindowedOrder } from '../lib/due';
 import { cachedGeocode, currentPosition, directionsUrl, geocode, routeSegments } from '../lib/geo';
 import { geoRecordFor, storedGeoOf } from '../lib/orderGeo';
 import { isShippedToday, PAYMENT_METHODS } from '../lib/orderStatus';
 import { mapsUrl, routeText, shareText } from '../lib/shareOrder';
-import { estimateRunMinutes, formatMinutes, planRoute, planRouteByArea, sideOf, SLOT_OPTIONS } from '../lib/route';
+import { estimateRunMinutes, ROAD_FACTOR, formatMinutes, planRoute, planRouteByArea, sideOf, SLOT_OPTIONS } from '../lib/route';
 import { gpsAnchor, loadAnchor, loadStoredAnchor, resolveStart, stopAnchor, storeAnchor } from '../lib/routeStart';
 import { formatMoney, orderTotal, unpaidSummary } from '../lib/stats';
 
@@ -468,6 +468,22 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
   }
 
   const working = state.status === 'working';
+  const est = plan.totalKm > 0 && stops.length > 0 ? estimateRunMinutes(plan.totalKm, stops.length) : null;
+  // Ba số cần biết trước khi lên xe; km là đường thật ước tính (chim bay × ROAD_FACTOR), cùng cách tính với phút
+  const routeSummary = (
+    <dl className="grid grid-cols-3 divide-x divide-slate-200 text-center">
+      {[
+        [stops.length, 'điểm giao'],
+        [est ? `~${formatMinutes(est.total)}` : '—', 'giao xong sau'],
+        [est ? `~${Math.round(plan.totalKm * ROAD_FACTOR)} km` : '—', 'đường xe chạy'],
+      ].map(([v, label]) => (
+        <div key={label} className="flex flex-col-reverse px-1">
+          <dt className="text-xs text-slate-500">{label}</dt>
+          <dd className="text-lg font-bold tabular-nums text-slate-900">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 
   return (
     <div className="space-y-4">
@@ -484,14 +500,8 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
       <section className="space-y-3 rounded-3xl border border-slate-200 bg-card p-4 shadow-sm">
         {/* B7: không còn công tắc đổi cách xếp ở màn hằng ngày — cách xếp chọn
             trong Cài đặt (settings.routeMode). Ở đây chỉ ghi cách đang áp dụng. */}
-        {mode === 'area' ? (
-          <p className="text-sm text-slate-600">
-            Xếp <b>theo khu vực + giờ hẹn</b> (đổi cách xếp trong Cài đặt): giao hết{' '}
-            <b>bên {homeSide === 'vic' ? 'Wodonga' : 'Albury'}</b> rồi mới qua sông giao{' '}
-            <b>{homeSide === 'vic' ? 'Albury – Lavington' : 'Wodonga'}</b>, gần trước xa sau. Đơn nào sắp tới hạn thì
-            được đẩy lên trước cho kịp giờ, kể cả phải qua sông sớm. Giao xong điểm nào, app tự tính tiếp từ điểm đó.
-          </p>
-        ) : (
+        {routeSummary}
+        {mode !== 'area' && (
           <>
             <p className="text-sm text-slate-600">
               Thứ tự giao: <b>giờ sớm trước</b> (theo khung giờ) → <b>giao hết từng vùng</b> → <b>điểm gần trước, xa sau</b>.
@@ -510,14 +520,6 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
             </div>
           </>
         )}
-        <button
-          onClick={run}
-          disabled={working}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 py-3.5 font-semibold text-white active:bg-blue-600 disabled:opacity-60"
-        >
-          {working ? <Loader2 size={19} className="animate-spin" /> : <LocateFixed size={19} />}
-          {working ? state.text : start && start.kind !== 'shop' ? 'Cập nhật vị trí & sắp xếp lại' : 'Lấy vị trí GPS & sắp xếp'}
-        </button>
         {start && (
           <p className="flex items-center gap-2 text-sm text-slate-600">
             {start.kind === 'shop' ? <Store size={15} /> : start.kind === 'stop' ? <MapPin size={15} /> : <LocateFixed size={15} />}{' '}
@@ -532,7 +534,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
         )}
         {unchecked.length > 0 && !working && (
           <p className="text-sm font-semibold text-amber-700">
-            {unchecked.length} địa chỉ chưa tìm trên bản đồ – bấm nút trên để sắp xếp đủ.
+            {unchecked.length} địa chỉ chưa tìm trên bản đồ – bấm “Sắp lại từ đây” để sắp xếp đủ.
           </p>
         )}
         {state.warnings?.map((w, i) => (
@@ -551,7 +553,7 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
                 href={directionsUrl(seg.origin, seg.points, mapsApp)}
                 target="_blank"
                 rel="noreferrer"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-blue-500 py-3 font-semibold text-blue-600 active:bg-blue-50"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 py-3.5 font-semibold text-white active:bg-blue-600"
               >
                 <Navigation size={18} />
                 {segments.length > 1
@@ -561,31 +563,34 @@ export default function RoutePlanner({ orders, now, settings, onSetStatus, onSet
             ))}
           </>
         )}
-        <button
-          onClick={shareRoute}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-50 py-3 font-semibold text-blue-700 active:bg-blue-100"
-        >
-          <Send size={18} /> Gửi lộ trình cho shipper ({stops.length} điểm)
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={run}
+            disabled={working}
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-slate-100 px-2 text-sm font-semibold text-slate-800 active:bg-slate-200 disabled:opacity-60"
+          >
+            {working ? <Loader2 size={17} className="animate-spin" /> : <LocateFixed size={17} />}
+            {working ? state.text : 'Sắp lại từ đây'}
+          </button>
+          <button
+            onClick={shareRoute}
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-slate-100 px-2 text-sm font-semibold text-slate-800 active:bg-slate-200"
+          >
+            <Send size={17} /> Gửi shipper
+          </button>
+        </div>
         {shareMsg && <p className="rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700">{shareMsg}</p>}
-        {plan.totalKm > 0 && (
-          <p className="text-center text-xs text-slate-400">
-            Tổng ~{plan.totalKm.toFixed(1)} km đường chim bay · đường thật thường dài hơn
-          </p>
+        {mode === 'area' && (
+          <details className="!-mb-2 text-sm text-slate-600">
+            <summary className="flex min-h-11 cursor-pointer items-center text-slate-500">Thứ tự này xếp thế nào?</summary>
+            <p className="pb-1">
+              Xếp <b>theo khu vực + giờ hẹn</b> (đổi cách xếp trong Cài đặt): giao hết{' '}
+              <b>bên {homeSide === 'vic' ? 'Wodonga' : 'Albury'}</b> rồi mới qua sông giao{' '}
+              <b>{homeSide === 'vic' ? 'Albury – Lavington' : 'Wodonga'}</b>, gần trước xa sau. Đơn nào sắp tới hạn thì
+              được đẩy lên trước cho kịp giờ, kể cả phải qua sông sớm. Giao xong điểm nào, app tự tính tiếp từ điểm đó.
+            </p>
+          </details>
         )}
-        {plan.totalKm > 0 && stops.length > 0 && (() => {
-          const est = estimateRunMinutes(plan.totalKm, stops.length);
-          return (
-            <div className="text-center">
-              <p className="flex items-center justify-center gap-1.5 text-sm font-semibold text-slate-700">
-                <Clock size={15} /> Ước tính giao xong ~{formatMinutes(est.total)}
-              </p>
-              <p className="text-xs text-slate-400">
-                lái xe ~{formatMinutes(est.drive)} + {stops.length} điểm × 4 phút
-              </p>
-            </div>
-          );
-        })()}
       </section>
 
       {plan.slots.map((slot) => (
